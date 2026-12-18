@@ -1,0 +1,13 @@
+schema,table,total_database_rows,exported_rows,export_date,sampling_strategy,referential_integrity
+network_gis,area_boundary,7,7,2026-11-27 10:53:27 UTC,Representative coherent slice (10-15 rows) preserving FK validity,VERIFIED_IN_SAMPLE
+network_gis,substation,4,4,2026-11-27 10:53:27 UTC,Representative coherent slice (10-15 rows) preserving FK validity,VERIFIED_IN_SAMPLE
+network_gis,feeder,16,16,2026-11-27 10:53:27 UTC,Representative coherent slice (10-15 rows) preserving FK validity,VERIFIED_IN_SAMPLE
+network_gis,transformer,160,15,2026-11-27 10:53:27 UTC,Representative coherent slice (10-15 rows) preserving FK validity,VERIFIED_IN_SAMPLE
+network_gis,pole,2401,15,2026-11-27 10:53:27 UTC,Representative coherent slice (10-15 rows) preserving FK validity,VERIFIED_IN_SAMPLE
+cis,consumer,12001,15,2026-11-27 10:53:27 UTC,Representative coherent slice (10-15 rows) preserving FK validity,VERIFIED_IN_SAMPLE
+cis,service_connection,12001,15,2026-11-27 10:53:27 UTC,Representative coherent slice (10-15 rows) preserving FK validity,VERIFIED_IN_SAMPLE
+oms,outage,164,10,2026-11-27 10:53:27 UTC,Representative coherent slice (10-15 rows) preserving FK validity,VERIFIED_IN_SAMPLE
+wfm,work_order,161,7,2026-11-27 10:53:27 UTC,Representative coherent slice (10-15 rows) preserving FK validity,VERIFIED_IN_SAMPLE
+cis,complaint,301,11,2026-11-27 10:53:27 UTC,Representative coherent slice (10-15 rows) preserving FK validity,VERIFIED_IN_SAMPLE
+audit,gateway_query_audit_log,3138,12,2026-11-27 10:53:27 UTC,Representative coherent slice (10-15 rows) preserving FK validity,VERIFIED_IN_SAMPLE
+audit,tool_execution_trace,2849,11,2026-11-27 10:53:27 UTC,Representative coherent slice (10-15 rows) preserving FK validity,VERIFIED_IN_SAMPLE

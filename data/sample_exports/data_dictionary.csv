@@ -1,0 +1,118 @@
+schema,table,column,data_type,is_nullable,is_primary_key,is_foreign_key,foreign_reference,description
+network_gis,area_boundary,area_id,VARCHAR(32),NO,YES,NO,,Canonical geographic area boundary identifier
+network_gis,area_boundary,area_name,VARCHAR(64),NO,NO,NO,,"Common municipal/operational name (e.g. Siripuram, Madhurawada)"
+network_gis,area_boundary,division_id,VARCHAR(32),NO,NO,NO,,"Operational division scope (VISAKHAPATNAM-NORTH, CENTRAL, SOUTH, ALL)"
+network_gis,area_boundary,min_latitude,"NUMERIC(9,6)",NO,NO,NO,,Bounding box southern boundary
+network_gis,area_boundary,max_latitude,"NUMERIC(9,6)",NO,NO,NO,,Bounding box northern boundary
+network_gis,area_boundary,min_longitude,"NUMERIC(9,6)",NO,NO,NO,,Bounding box western boundary
+network_gis,area_boundary,max_longitude,"NUMERIC(9,6)",NO,NO,NO,,Bounding box eastern boundary
+network_gis,area_boundary,center_latitude,"NUMERIC(9,6)",NO,NO,NO,,Centroid latitude for map centering
+network_gis,area_boundary,center_longitude,"NUMERIC(9,6)",NO,NO,NO,,Centroid longitude for map centering
+network_gis,area_boundary,source_updated_at,TIMESTAMPTZ,NO,NO,NO,,Timestamp of record ingestion/update
+network_gis,substation,substation_id,VARCHAR(32),NO,YES,NO,,Unique 33/11kV Substation asset identifier
+network_gis,substation,division_id,VARCHAR(32),NO,NO,NO,,Division scope of substation
+network_gis,substation,substation_name,VARCHAR(128),NO,NO,NO,,Full formal substation station name
+network_gis,substation,area_id,VARCHAR(32),NO,NO,YES,network_gis.area_boundary.area_id,Geographic area containing substation
+network_gis,substation,status,VARCHAR(32),NO,NO,NO,,"Operational status (IN_SERVICE, MAINTENANCE)"
+network_gis,substation,latitude,"NUMERIC(9,6)",NO,NO,NO,,GPS WGS-84 latitude
+network_gis,substation,longitude,"NUMERIC(9,6)",NO,NO,NO,,GPS WGS-84 longitude
+network_gis,substation,voltage_kv,"NUMERIC(6,2)",NO,NO,NO,,Operating primary voltage rating in kV (33.00)
+network_gis,substation,capacity_mva,"NUMERIC(6,2)",NO,NO,NO,,Installed transformer capacity in MVA
+network_gis,substation,source_updated_at,TIMESTAMPTZ,NO,NO,NO,,Timestamp of source record synchronization
+network_gis,feeder,feeder_id,VARCHAR(32),NO,YES,NO,,Unique 11kV primary distribution feeder identifier
+network_gis,feeder,substation_id,VARCHAR(32),NO,NO,YES,network_gis.substation.substation_id,Parent feeding substation identifier
+network_gis,feeder,division_id,VARCHAR(32),NO,NO,NO,,Operational division scope
+network_gis,feeder,feeder_name,VARCHAR(128),NO,NO,NO,,Operational name of the 11kV line
+network_gis,feeder,status,VARCHAR(32),NO,NO,NO,,"Feeder status (IN_SERVICE, TRIPPED, MAINTENANCE)"
+network_gis,feeder,operating_voltage_kv,"NUMERIC(6,2)",NO,NO,NO,,Operating voltage (11.00 kV)
+network_gis,feeder,max_capacity_amps,"NUMERIC(7,2)",NO,NO,NO,,Thermal current rating in Amperes
+network_gis,feeder,source_updated_at,TIMESTAMPTZ,NO,NO,NO,,Timestamp of source record update
+network_gis,transformer,transformer_id,VARCHAR(32),NO,YES,NO,,Unique Distribution Transformer (DTS) asset identifier
+network_gis,transformer,feeder_id,VARCHAR(32),YES,NO,YES,network_gis.feeder.feeder_id,Upstream 11kV feeding feeder (nullable for unlinked assets)
+network_gis,transformer,transformer_code,VARCHAR(64),NO,NO,NO,,Physical asset code/tag painted on transformer tank
+network_gis,transformer,division_id,VARCHAR(32),NO,NO,NO,,Division scope governing this asset
+network_gis,transformer,area_id,VARCHAR(32),NO,NO,YES,network_gis.area_boundary.area_id,Geographical area boundary
+network_gis,transformer,status,VARCHAR(32),NO,NO,NO,,"Operational status (IN_SERVICE, OUTAGE, MAINTENANCE)"
+network_gis,transformer,capacity_kva,"NUMERIC(7,2)",NO,NO,NO,,"Rated step-down capacity in kVA (e.g. 100, 250, 500)"
+network_gis,transformer,latitude,"NUMERIC(9,6)",NO,NO,NO,,WGS-84 latitude
+network_gis,transformer,longitude,"NUMERIC(9,6)",NO,NO,NO,,WGS-84 longitude
+network_gis,transformer,source_updated_at,TIMESTAMPTZ,NO,NO,NO,,Timestamp of source record synchronization
+network_gis,pole,pole_id,VARCHAR(32),NO,YES,NO,,Unique physical LT utility distribution pole identifier
+network_gis,pole,transformer_id,VARCHAR(32),YES,NO,YES,network_gis.transformer.transformer_id,Feeding distribution transformer (null for unmapped poles)
+network_gis,pole,division_id,VARCHAR(32),NO,NO,NO,,Division scope
+network_gis,pole,pole_code,VARCHAR(64),NO,NO,NO,,Physical tag/marking on pole
+network_gis,pole,pole_type,VARCHAR(32),NO,NO,NO,,"Structural construction (RCC, STEEL_TUBULAR, LATTICE)"
+network_gis,pole,status,VARCHAR(32),NO,NO,NO,,"Structural status (ACTIVE, DAMAGED, REPLACED)"
+network_gis,pole,mapping_status,VARCHAR(32),NO,NO,NO,,"GIS network mapping confidence (MAPPED, UNMAPPED, ESTIMATED)"
+network_gis,pole,latitude,"NUMERIC(9,6)",NO,NO,NO,,WGS-84 latitude
+network_gis,pole,longitude,"NUMERIC(9,6)",NO,NO,NO,,WGS-84 longitude
+network_gis,pole,source_updated_at,TIMESTAMPTZ,NO,NO,NO,,Timestamp of record ingestion
+cis,consumer,customer_id,VARCHAR(32),NO,YES,NO,,Unique CIS consumer / customer billing account number
+cis,consumer,division_id,VARCHAR(32),NO,NO,NO,,Division scope governing customer contract
+cis,consumer,customer_name,VARCHAR(128),NO,NO,NO,,Synthetic consumer name (anonymized test fixture)
+cis,consumer,account_status,VARCHAR(32),NO,NO,NO,,"Billing account status (ACTIVE, SUSPENDED, TERMINATED)"
+cis,consumer,consumer_category,VARCHAR(32),NO,NO,NO,,"Tariff classification (DOMESTIC, COMMERCIAL, INDUSTRIAL, AGRICULTURAL)"
+cis,consumer,sanctioned_load_kw,"NUMERIC(7,2)",NO,NO,NO,,Contracted maximum electrical demand in kW
+cis,consumer,billing_address,TEXT,NO,NO,NO,,Synthetic anonymized billing address
+cis,consumer,contact_phone_mask,VARCHAR(20),NO,NO,NO,,PII-minimized contact phone format (+91-XXXXX-#####)
+cis,consumer,source_updated_at,TIMESTAMPTZ,NO,NO,NO,,Timestamp of CIS billing synchronization
+cis,service_connection,connection_id,VARCHAR(32),NO,YES,NO,,Unique physical electricity service connection identifier
+cis,service_connection,pole_id,VARCHAR(32),YES,NO,YES,network_gis.pole.pole_id,Feeding distribution utility pole (nullable for unmapped connections)
+cis,service_connection,customer_id,VARCHAR(32),NO,NO,YES,cis.consumer.customer_id,Linked consumer billing account
+cis,service_connection,division_id,VARCHAR(32),NO,NO,NO,,Division scope of connection point
+cis,service_connection,connection_status,VARCHAR(32),NO,NO,NO,,"Physical energization status (CONNECTED, DISCONNECTED)"
+cis,service_connection,meter_number,VARCHAR(64),NO,NO,NO,,Physical electronic revenue energy meter serial number
+cis,service_connection,phase_type,VARCHAR(16),NO,NO,NO,,"AC electrical supply type (SINGLE_PHASE, THREE_PHASE)"
+cis,service_connection,source_updated_at,TIMESTAMPTZ,NO,NO,NO,,Timestamp of service record synchronization
+cis,complaint,complaint_id,VARCHAR(32),NO,YES,NO,,Unique consumer grievance / complaint ticket number
+cis,complaint,customer_id,VARCHAR(32),NO,NO,YES,cis.consumer.customer_id,Filing consumer billing account
+cis,complaint,division_id,VARCHAR(32),NO,NO,NO,,Division scope
+cis,complaint,related_outage_id,VARCHAR(32),YES,NO,YES,oms.outage.outage_id,Associated OMS outage event (nullable if non-outage complaint)
+cis,complaint,category,VARCHAR(64),NO,NO,NO,,"Grievance classification (NO_POWER, VOLTAGE_FLUCTUATION, BILLING)"
+cis,complaint,status,VARCHAR(32),NO,NO,NO,,"Ticket lifecycle status (REGISTERED, IN_PROGRESS, RESOLVED, CLOSED)"
+cis,complaint,complaint_text,TEXT,NO,NO,NO,,Narrative text reported by customer
+cis,complaint,complaint_created_at,TIMESTAMPTZ,NO,NO,NO,,Registration timestamp in call center
+cis,complaint,complaint_updated_at,TIMESTAMPTZ,NO,NO,NO,,Latest ticket status update timestamp
+oms,outage,outage_id,VARCHAR(32),NO,YES,NO,,Unique Outage Management System (OMS) incident identifier
+oms,outage,division_id,VARCHAR(32),NO,NO,NO,,Division scope where outage occurred
+oms,outage,affected_transformer_id,VARCHAR(32),YES,NO,YES,network_gis.transformer.transformer_id,Affected distribution transformer (nullable for feeder-level outages)
+oms,outage,affected_feeder_id,VARCHAR(32),YES,NO,YES,network_gis.feeder.feeder_id,Affected 11kV primary feeder
+oms,outage,status,VARCHAR(32),NO,NO,NO,,"Outage state (ACTIVE, RESTORED, CANCELLED)"
+oms,outage,cause_code,VARCHAR(64),NO,NO,NO,,"Cause code (EQUIPMENT_FAILURE, LINE_FAULT, TREE_FALL, PLANNED_MAINTENANCE)"
+oms,outage,outage_start_at,TIMESTAMPTZ,NO,NO,NO,,Incident trip/interruption timestamp
+oms,outage,restoration_at,TIMESTAMPTZ,YES,NO,NO,,Power restoration timestamp (null if active and unestimated)
+oms,outage,source_updated_at,TIMESTAMPTZ,NO,NO,NO,,OMS record synchronization timestamp
+wfm,work_order,work_order_id,VARCHAR(32),NO,YES,NO,,Unique Workforce Management (WFM) dispatch task identifier
+wfm,work_order,outage_id,VARCHAR(32),YES,NO,YES,oms.outage.outage_id,Parent OMS outage event (nullable for proactive maintenance)
+wfm,work_order,division_id,VARCHAR(32),NO,NO,NO,,Division scope of field crew assignment
+wfm,work_order,status,VARCHAR(32),NO,NO,NO,,"Field dispatch lifecycle state (ASSIGNED, EN_ROUTE, ON_SITE, COMPLETED, CANCELLED)"
+wfm,work_order,restoration_status,VARCHAR(32),NO,NO,NO,,"Field physical restoration stage (DISPATCHED, INVESTIGATING, REPAIRING, POWER_RESTORED)"
+wfm,work_order,assigned_crew_id,VARCHAR(32),NO,NO,NO,,Identifier of field repair crew assigned
+wfm,work_order,priority,VARCHAR(16),NO,NO,NO,,"Dispatch priority (LOW, MEDIUM, HIGH, CRITICAL)"
+wfm,work_order,source_updated_at,TIMESTAMPTZ,NO,NO,NO,,Timestamp of WFM system synchronization
+audit,gateway_query_audit_log,request_id,UUID,NO,YES,NO,,Immutable UUID assigned to every incoming gateway request
+audit,gateway_query_audit_log,session_id,VARCHAR(64),YES,NO,NO,,Client session correlation identifier
+audit,gateway_query_audit_log,user_id,VARCHAR(64),NO,NO,NO,,Authenticated user identifier extracted from verified JWT claims
+audit,gateway_query_audit_log,user_role,VARCHAR(32),NO,NO,NO,,"Verified RBAC role (control_room, field_engineer, customer_service, auditor)"
+audit,gateway_query_audit_log,division_scope,VARCHAR(32),NO,NO,NO,,"Verified division scope claim (VISAKHAPATNAM-NORTH, CENTRAL, ALL)"
+audit,gateway_query_audit_log,raw_user_query,TEXT,NO,NO,NO,,Sanitized natural language query or REST path submitted
+audit,gateway_query_audit_log,resolved_intent,VARCHAR(64),YES,NO,NO,,Tool intent resolved by LLM planner (null if conversational)
+audit,gateway_query_audit_log,overall_policy_decision,VARCHAR(16),NO,NO,NO,,"Gateway deterministic policy outcome (PERMIT, DENY)"
+audit,gateway_query_audit_log,denial_reason,TEXT,YES,NO,NO,,Explicit reason for policy denial (RBAC or division scope breach)
+audit,gateway_query_audit_log,overall_status,VARCHAR(16),NO,NO,NO,,"Final execution status (SUCCESS, DENIED, FAILED)"
+audit,gateway_query_audit_log,total_execution_time_ms,INTEGER,NO,NO,NO,,End-to-end gateway query processing latency in milliseconds
+audit,gateway_query_audit_log,error_summary,TEXT,YES,NO,NO,,Error summary if execution encountered failure
+audit,gateway_query_audit_log,retrieved_at,TIMESTAMPTZ,NO,NO,NO,,Append-only timestamp when audit record was written
+audit,tool_execution_trace,trace_id,UUID,NO,YES,NO,,Unique child trace identifier
+audit,tool_execution_trace,request_id,UUID,NO,NO,YES,audit.gateway_query_audit_log.request_id,Parent request correlation ID
+audit,tool_execution_trace,step_index,INTEGER,NO,NO,NO,,Sequence step in multi-tool execution plan
+audit,tool_execution_trace,tool_name,VARCHAR(64),NO,NO,NO,,Name of approved tool invoked
+audit,tool_execution_trace,tool_parameters,JSONB,NO,NO,NO,,Validated tool arguments
+audit,tool_execution_trace,tool_policy_decision,VARCHAR(16),NO,NO,NO,,"Tool-level policy decision (PERMIT, DENY)"
+audit,tool_execution_trace,denial_reason,TEXT,YES,NO,NO,,Tool denial reason if denied
+audit,tool_execution_trace,execution_status,VARCHAR(16),NO,NO,NO,,"Tool execution status (SUCCESS, ERROR, DENIED)"
+audit,tool_execution_trace,records_returned_count,INTEGER,NO,NO,NO,,Count of database rows returned by tool
+audit,tool_execution_trace,source_record_ids,JSONB,YES,NO,NO,,List of primary keys retrieved as grounding evidence
+audit,tool_execution_trace,execution_time_ms,INTEGER,NO,NO,NO,,Tool handler execution time in milliseconds
+audit,tool_execution_trace,error_details,TEXT,YES,NO,NO,,Detailed exception message if execution failed
+audit,tool_execution_trace,executed_at,TIMESTAMPTZ,NO,NO,NO,,Timestamp of tool execution completion

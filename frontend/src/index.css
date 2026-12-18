@@ -1,0 +1,64 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --c207-bg-app: #f1f5f7;
+  --c207-bg-surface: #ffffff;
+  --c207-bg-subtle: #f7fafb;
+  --c207-border: #d7e1e7;
+  --c207-text-primary: #172630;
+  --c207-text-secondary: #60717d;
+  --c207-text-muted: #60717d;
+  --c207-accent: #0f766e;
+  --c207-accent-hover: #115e59;
+  --c207-accent-cyan: #0ea5b7;
+  --c207-warning: #d69e36;
+  --c207-sidebar-start: #14232d;
+  --c207-sidebar-end: #0d1820;
+}
+
+html, body, #root {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--c207-bg-app);
+  color: var(--c207-text-primary);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Crisp light enterprise scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+.dark-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Override Leaflet container styling to blend smoothly into crisp light cards */
+.leaflet-container {
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: #e2e8f0;
+}

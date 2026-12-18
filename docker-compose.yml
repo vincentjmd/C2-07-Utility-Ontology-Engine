@@ -1,0 +1,60 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: utility-ontology-db
+    environment:
+      POSTGRES_DB: utility_ontology
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d utility_ontology"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: utility-ontology-backend
+    environment:
+      ENVIRONMENT: production
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@db:5432/utility_ontology
+      ADMIN_DATABASE_URL: postgresql://postgres:postgres@db:5432/utility_ontology
+      JWT_SECRET_KEY: e2e-stage6-demo-secret-key-32-bytes-minimum-length
+      JWT_ALGORITHM: HS256
+      JWT_ACCESS_TOKEN_EXPIRE_MINUTES: 60
+      ENABLE_DEMO_AUTH_ENDPOINT: "true"
+      DEMO_AUTH_SHARED_SECRET: demo-stage6-secret
+      LLM_PROVIDER: mock
+      APP_NAME: "Utility Ontology Engine"
+      APP_VERSION: "1.0.0"
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    command: >
+      sh -c "alembic upgrade head &&
+             python scripts/generate_synthetic_fixtures.py --scale demo &&
+             uvicorn backend.app.main:app --host 0.0.0.0 --port 8000"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: utility-ontology-frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  pgdata:
