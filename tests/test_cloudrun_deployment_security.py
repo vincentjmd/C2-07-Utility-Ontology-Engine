@@ -17,10 +17,17 @@ async def async_client():
         yield client
 
 
+VALID_PROD_RUNTIME_DB = "postgresql+asyncpg://gateway_app_role:StrongCloudSqlPass_2026!@/utility_ontology_expanded?host=/cloudsql/project:region:instance"
+VALID_PROD_ADMIN_DB = "postgresql+psycopg2://utility_admin_role:StrongAdminPass_2026!@/utility_ontology_expanded?host=/cloudsql/project:region:instance"
+
+
 def test_production_settings_validates_reviewer_access_code_and_enables_rate_limit():
     """Production mode auto-enables rate limiting and rejects weak DEMO_ACCESS_CODE placeholders."""
     prod_cfg = Settings(
+        _env_file=None,
         APP_ENV="production",
+        DATABASE_URL=VALID_PROD_RUNTIME_DB,
+        ADMIN_DATABASE_URL=VALID_PROD_ADMIN_DB,
         # Intentional test-only synthetic signing key & gate values (never used in production)
         JWT_SECRET_KEY="c207_prod_signing_key_9f8e7d6c5b4a3210fedcba987654",
         DEMO_ACCESS_CODE="C207-Eval-2026-StrongGate!",
@@ -31,10 +38,65 @@ def test_production_settings_validates_reviewer_access_code_and_enables_rate_lim
 
     with pytest.raises(ValueError, match="DEMO_ACCESS_CODE"):
         Settings(
+            _env_file=None,
             APP_ENV="production",
+            DATABASE_URL=VALID_PROD_RUNTIME_DB,
+            ADMIN_DATABASE_URL=VALID_PROD_ADMIN_DB,
             JWT_SECRET_KEY="c207_prod_signing_key_9f8e7d6c5b4a3210fedcba987654",
             DEMO_ACCESS_CODE="short",
         )
+
+
+def test_production_settings_rejects_dev_database_credentials_and_placeholders():
+    """Production mode rejects gateway_secret_pass, admin_secret_pass, weak passwords, and placeholders."""
+    bad_runtime_urls = [
+        "postgresql+asyncpg://gateway_app_role:gateway_secret_pass@127.0.0.1:5432/utility_ontology_db",
+        "postgresql+asyncpg://gateway_app_role:<LOCAL_DATABASE_PASSWORD>@127.0.0.1:5432/utility_ontology_db",
+        "postgresql+asyncpg://postgres:postgres@db:5432/utility_ontology_expanded",
+        "postgresql+asyncpg://gateway_app_role:REPLACE_WITH_PASSWORD@10.0.0.5:5432/utility_ontology_expanded",
+    ]
+    for bad_url in bad_runtime_urls:
+        with pytest.raises(ValueError, match="DATABASE_URL"):
+            Settings(
+                _env_file=None,
+                APP_ENV="production",
+                DATABASE_URL=bad_url,
+                ADMIN_DATABASE_URL=VALID_PROD_ADMIN_DB,
+                JWT_SECRET_KEY="c207_prod_signing_key_9f8e7d6c5b4a3210fedcba987654",
+            )
+
+    bad_admin_urls = [
+        "postgresql+psycopg2://utility_admin_role:admin_secret_pass@127.0.0.1:5432/utility_ontology_db",
+        "postgresql+psycopg2://utility_admin_role:<LOCAL_ADMIN_PASSWORD>@127.0.0.1:5432/utility_ontology_db",
+    ]
+    for bad_admin in bad_admin_urls:
+        with pytest.raises(ValueError, match="ADMIN_DATABASE_URL"):
+            Settings(
+                _env_file=None,
+                APP_ENV="production",
+                DATABASE_URL=VALID_PROD_RUNTIME_DB,
+                ADMIN_DATABASE_URL=bad_admin,
+                JWT_SECRET_KEY="c207_prod_signing_key_9f8e7d6c5b4a3210fedcba987654",
+            )
+
+
+def test_production_accepts_managed_tcp_and_dev_mode_allows_local_defaults(monkeypatch):
+    """Production accepts Cloud SQL/managed TCP URLs; development keeps offline defaults usable."""
+    tcp_cfg = Settings(
+        _env_file=None,
+        APP_ENV="production",
+        DATABASE_URL="postgresql+asyncpg://gateway_app_role:ManagedRuntimePass_987!@10.24.1.8:5432/utility_ontology_expanded",
+        ADMIN_DATABASE_URL="postgresql+psycopg2://utility_admin_role:ManagedAdminPass_987!@10.24.1.8:5432/utility_ontology_expanded",
+        JWT_SECRET_KEY="c207_prod_signing_key_9f8e7d6c5b4a3210fedcba987654",
+    )
+    assert tcp_cfg.ENABLE_DEMO_AUTH is False
+
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("ADMIN_DATABASE_URL", raising=False)
+    monkeypatch.delenv("JWT_SECRET_KEY", raising=False)
+    dev_cfg = Settings(_env_file=None, APP_ENV="development")
+    assert dev_cfg.ENABLE_DEMO_AUTH is True
+    assert "gateway_app_role" in dev_cfg.DATABASE_URL
 
 
 def test_settings_accepts_cloud_run_port_8080(monkeypatch):

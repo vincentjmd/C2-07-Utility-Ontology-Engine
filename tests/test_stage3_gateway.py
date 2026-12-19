@@ -936,9 +936,12 @@ async def test_demo_auth_blocked_in_production_environment(async_client, monkeyp
 def test_production_config_rejects_insecure_jwt_secret():
     """Settings validator rejects weak or default secrets in production."""
     from backend.app.config import Settings
-    with pytest.raises(ValueError) as exc:
+    with pytest.raises(ValueError, match="JWT_SECRET_KEY") as exc:
         Settings(
+            _env_file=None,
             APP_ENV="production",
+            DATABASE_URL="postgresql+asyncpg://gateway_app_role:StrongCloudSqlPass_2026!@/utility_ontology_expanded?host=/cloudsql/p:r:i",
+            ADMIN_DATABASE_URL="postgresql+psycopg2://utility_admin_role:StrongAdminPass_2026!@/utility_ontology_expanded?host=/cloudsql/p:r:i",
             # Intentional test-only fixture verifying production rejects the dev default marker
             JWT_SECRET_KEY="dev_insecure_jwt_secret_utility_gateway_2026_demo_only",
         )

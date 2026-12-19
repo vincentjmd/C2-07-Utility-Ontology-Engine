@@ -14,13 +14,17 @@ depends_on = None
 
 
 def upgrade() -> None:
-    # 1. Create runtime gateway role if not exists
+    # 1. Require pre-provisioned runtime role (never create roles with hardcoded passwords)
     op.execute(
         """
         DO $$
         BEGIN
             IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'gateway_app_role') THEN
-                CREATE ROLE gateway_app_role WITH LOGIN PASSWORD 'gateway_secret_pass';
+                RAISE EXCEPTION
+                    'Required PostgreSQL runtime role "gateway_app_role" does not exist. '
+                    'Provision roles beforehand via parameterized SQL initialization '
+                    '(scripts/init_database.sql for local setup or scripts/cloud_sql/init_cloudsql_roles.sql for Cloud SQL) '
+                    'before running Alembic migrations.';
             END IF;
         END
         $$;

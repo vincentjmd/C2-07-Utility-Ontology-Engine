@@ -2,6 +2,7 @@ import os
 from typing import List
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine.url import make_url
 
 
 class Settings(BaseSettings):
@@ -95,22 +96,105 @@ class Settings(BaseSettings):
                 self.RATE_LIMIT_ENABLED = True
 
             # 3. Assert JWT secret key is strong and not a development default
-            insecure_markers = ["insecure", "demo", "dev", "secret", "change_me", "test"]
+            insecure_markers = [
+                "insecure",
+                "demo",
+                "dev",
+                "secret",
+                "change_me",
+                "test",
+                "placeholder",
+                "<",
+                ">",
+            ]
             if len(self.JWT_SECRET_KEY) < 32 or any(m in self.JWT_SECRET_KEY.lower() for m in insecure_markers):
                 raise ValueError(
                     "Production security violation: JWT_SECRET_KEY must be a cryptographically strong secret "
                     "(at least 32 characters) and cannot contain default/development placeholders."
                 )
 
-            # 4. If a reviewer demo access gate is configured in production, validate its strength
+            # 4. Reject default development database passwords and unresolved placeholders
+            self._validate_production_database_url("DATABASE_URL", self.DATABASE_URL)
+            self._validate_production_database_url("ADMIN_DATABASE_URL", self.ADMIN_DATABASE_URL)
+
+            # 5. If a reviewer demo access gate is configured in production, validate its strength
             if self.DEMO_ACCESS_CODE:
                 code = self.DEMO_ACCESS_CODE.strip()
-                if len(code) < 12 or any(m in code.lower() for m in ("demo", "test", "change_me", "password", "123456")):
+                if len(code) < 12 or any(
+                    m in code.lower()
+                    for m in ("demo", "test", "change_me", "password", "123456", "placeholder", "replace_with", "<", ">")
+                ):
                     raise ValueError(
                         "Production security violation: DEMO_ACCESS_CODE must be at least 12 characters "
                         "and cannot use weak placeholder values."
                     )
         return self
+
+    @staticmethod
+    def _validate_production_database_url(var_name: str, raw_url: str) -> None:
+        """Reject dev-default DB passwords and unresolved placeholders in APP_ENV=production."""
+        url_text = (raw_url or "").strip()
+        if not url_text:
+            raise ValueError(f"Production security violation: {var_name} cannot be empty.")
+
+        lowered_url = url_text.lower()
+        unresolved_url_markers = (
+            "<local_database_password>",
+            "<local_admin_password>",
+            "replace_with",
+            "change_in_production",
+            "change_me",
+        )
+        if any(m in lowered_url for m in unresolved_url_markers):
+            raise ValueError(
+                f"Production security violation: {var_name} contains an unresolved placeholder. "
+                "Inject strong managed PostgreSQL credentials via environment/Secret Manager."
+            )
+
+        try:
+            parsed = make_url(url_text)
+        except Exception as exc:
+            raise ValueError(f"Production security violation: {var_name} is not a valid database URL.") from exc
+
+        pw = (parsed.password or "").strip()
+        if not pw:
+            raise ValueError(
+                f"Production security violation: {var_name} must include a non-empty database password."
+            )
+
+        pw_lower = pw.lower()
+        weak_exact = {
+            "gateway_secret_pass",
+            "admin_secret_pass",
+            "postgres",
+            "password",
+            "admin",
+            "root",
+            "secret",
+            "demo",
+            "test",
+            "dev",
+            "changeme",
+            "change_me",
+        }
+        weak_substrings = (
+            "secret_pass",
+            "demo_pass",
+            "test_pass",
+            "replace_with",
+            "change_me",
+            "placeholder",
+        )
+        if (
+            "<" in pw
+            or ">" in pw
+            or pw_lower in weak_exact
+            or any(sub in pw_lower for sub in weak_substrings)
+        ):
+            raise ValueError(
+                f"Production security violation: {var_name} uses a weak or development-default password. "
+                "Provide strong managed database credentials."
+            )
 
 
 settings = Settings()
