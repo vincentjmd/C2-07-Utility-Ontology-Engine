@@ -21,6 +21,7 @@ def test_production_settings_validates_reviewer_access_code_and_enables_rate_lim
     """Production mode auto-enables rate limiting and rejects weak DEMO_ACCESS_CODE placeholders."""
     prod_cfg = Settings(
         APP_ENV="production",
+        # Intentional test-only synthetic signing key & gate values (never used in production)
         JWT_SECRET_KEY="c207_prod_signing_key_9f8e7d6c5b4a3210fedcba987654",
         DEMO_ACCESS_CODE="C207-Eval-2026-StrongGate!",
     )

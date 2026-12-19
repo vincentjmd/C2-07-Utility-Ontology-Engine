@@ -1,17 +1,19 @@
+# Local-only Docker Compose profile.
+# Set POSTGRES_PASSWORD and JWT_SECRET_KEY in your local .env (never committed).
 services:
   db:
     image: postgres:16-alpine
     container_name: utility-ontology-db
     environment:
-      POSTGRES_DB: utility_ontology
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: utility_ontology_expanded
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your local .env file}
     ports:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d utility_ontology"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d utility_ontology_expanded"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -23,17 +25,14 @@ services:
       dockerfile: Dockerfile.backend
     container_name: utility-ontology-backend
     environment:
-      ENVIRONMENT: production
-      DATABASE_URL: postgresql+asyncpg://postgres:postgres@db:5432/utility_ontology
-      ADMIN_DATABASE_URL: postgresql://postgres:postgres@db:5432/utility_ontology
-      JWT_SECRET_KEY: e2e-stage6-demo-secret-key-32-bytes-minimum-length
+      APP_ENV: development
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your local .env file}@db:5432/utility_ontology_expanded
+      ADMIN_DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your local .env file}@db:5432/utility_ontology_expanded
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in your local .env file}
       JWT_ALGORITHM: HS256
       JWT_ACCESS_TOKEN_EXPIRE_MINUTES: 60
-      ENABLE_DEMO_AUTH_ENDPOINT: "true"
-      DEMO_AUTH_SHARED_SECRET: demo-stage6-secret
-      LLM_PROVIDER: mock
-      APP_NAME: "Utility Ontology Engine"
-      APP_VERSION: "1.0.0"
+      ENABLE_DEMO_AUTH: "true"
+      APP_LLM_PROVIDER: ${APP_LLM_PROVIDER:-mock}
     ports:
       - "8000:8000"
     depends_on:
@@ -41,7 +40,7 @@ services:
         condition: service_healthy
     command: >
       sh -c "alembic upgrade head &&
-             python scripts/generate_synthetic_fixtures.py --scale demo &&
+             python -m scripts.seed_database --scale=expanded &&
              uvicorn backend.app.main:app --host 0.0.0.0 --port 8000"
     restart: unless-stopped
 

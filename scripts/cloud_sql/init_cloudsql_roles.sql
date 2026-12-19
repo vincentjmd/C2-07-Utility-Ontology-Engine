@@ -13,18 +13,24 @@
 
 \set ON_ERROR_STOP on
 
+SET app.admin_pw = :'admin_pw';
+SET app.app_pw = :'app_pw';
+
 DO $$
+DECLARE
+    v_admin_pw TEXT := current_setting('app.admin_pw');
+    v_app_pw TEXT := current_setting('app.app_pw');
 BEGIN
     IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'utility_admin_role') THEN
-        EXECUTE format('CREATE ROLE utility_admin_role WITH LOGIN PASSWORD %L', :'admin_pw');
+        EXECUTE format('CREATE ROLE utility_admin_role WITH LOGIN PASSWORD %L', v_admin_pw);
     ELSE
-        EXECUTE format('ALTER ROLE utility_admin_role WITH LOGIN PASSWORD %L', :'admin_pw');
+        EXECUTE format('ALTER ROLE utility_admin_role WITH LOGIN PASSWORD %L', v_admin_pw);
     END IF;
 
     IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'gateway_app_role') THEN
-        EXECUTE format('CREATE ROLE gateway_app_role WITH LOGIN PASSWORD %L', :'app_pw');
+        EXECUTE format('CREATE ROLE gateway_app_role WITH LOGIN PASSWORD %L', v_app_pw);
     ELSE
-        EXECUTE format('ALTER ROLE gateway_app_role WITH LOGIN PASSWORD %L', :'app_pw');
+        EXECUTE format('ALTER ROLE gateway_app_role WITH LOGIN PASSWORD %L', v_app_pw);
     END IF;
 END
 $$;

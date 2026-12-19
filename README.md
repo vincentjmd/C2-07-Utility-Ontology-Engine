@@ -227,12 +227,13 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 
-# 2. Configure environment variables (placeholders provided)
+# 2. Configure environment variables (or run .\setup.ps1 to generate random local values)
 Copy-Item .env.example .env
 Copy-Item frontend\.env.example frontend\.env
+# Replace <LOCAL_DATABASE_PASSWORD>, <LOCAL_ADMIN_PASSWORD>, and <GENERATE_A_RANDOM_LOCAL_JWT_SECRET> in .env
 
-# 3. Initialize database roles, run migrations, and seed synthetic dataset (Section 13)
-psql -U postgres -h 127.0.0.1 -p 5432 -f scripts/init_database.sql
+# 3. Initialize database roles with matching local passwords, run migrations, and seed dataset (Section 13)
+psql -U postgres -h 127.0.0.1 -p 5432 -v app_pw="<LOCAL_DATABASE_PASSWORD>" -v admin_pw="<LOCAL_ADMIN_PASSWORD>" -f scripts/init_database.sql
 alembic upgrade head
 python -m scripts.seed_database --scale=expanded
 
@@ -243,22 +244,28 @@ cd frontend; npm install; npm run dev
 
 Access locally: Frontend `http://127.0.0.1:5173` · Backend Health `http://127.0.0.1:8000/health` · OpenAPI Docs `http://127.0.0.1:8000/docs`.
 
-> **Note on `docker-compose.yml`:** The root `docker-compose.yml` is an earlier PoC compose definition (`ENVIRONMENT`, `ENABLE_DEMO_AUTH_ENDPOINT`) and has not been updated to match the current `APP_ENV` / `ENABLE_DEMO_AUTH` settings in `backend/app/config.py`. Prefer the native setup above or the production root `Dockerfile`.
+> **Note on `docker-compose.yml`:** The root `docker-compose.yml` provides a local-only Compose profile requiring `POSTGRES_PASSWORD` and `JWT_SECRET_KEY` in your `.env` (no hardcoded credentials). For full Windows automation or production parity, prefer the native setup above or the root single-container `Dockerfile`.
 
 ---
 
 ## 12. Environment Configuration (`.env.example` & `frontend/.env.example`)
 
-Copy `.env.example` to `.env` (gitignored) and `frontend/.env.example` to `frontend/.env` (gitignored). Never commit `.env` or real keys.
+Copy `.env.example` to `.env` (gitignored) and `frontend/.env.example` to `frontend/.env` (gitignored). `.\setup.ps1` populates `.env` with randomly generated local credentials automatically. Never commit `.env` or real keys.
+
+> **Security & Environment Separation:**
+> - **Local Development Credentials:** Developer-supplied (or `.\setup.ps1`-generated) PostgreSQL passwords and local JWT keys in `.env` are valid only when `APP_ENV=development`.
+> - **Synthetic Demonstration Data:** All `38,984` domain rows are synthetic Visakhapatnam grid/consumer models, never live utility or customer PII.
+> - **Production Secrets:** Managed cloud deployments inject real secrets (`DATABASE_URL`, `JWT_SECRET_KEY`, `GEMINI_API_KEY`, `DEMO_ACCESS_CODE`) through Google Secret Manager; `APP_ENV=production` rejects development placeholders automatically.
+> - **Reviewer Access Gate:** Live Cloud Run requires a non-public `DEMO_ACCESS_CODE` via `POST /api/v1/auth/reviewer-session`; this code is never committed or documented in the repository.
 
 | Variable | Default / Safe Placeholder | Purpose |
 | :--- | :--- | :--- |
 | `APP_ENV` | `development` | Enables local demo auth; `production` disables `/demo-session` (`404`) & enables rate limiting |
-| `DATABASE_URL` | `postgresql+asyncpg://gateway_app_role:gateway_secret_pass@127.0.0.1:5432/utility_ontology_db` | Least-privilege async runtime role |
-| `ADMIN_DATABASE_URL` | `postgresql+psycopg2://utility_admin_role:admin_secret_pass@127.0.0.1:5432/utility_ontology_db` | Admin role used only by Alembic migrations & seed script |
+| `DATABASE_URL` | `postgresql+asyncpg://gateway_app_role:<LOCAL_DATABASE_PASSWORD>@127.0.0.1:5432/utility_ontology_db` | Least-privilege async runtime role |
+| `ADMIN_DATABASE_URL` | `postgresql+psycopg2://utility_admin_role:<LOCAL_ADMIN_PASSWORD>@127.0.0.1:5432/utility_ontology_db` | Admin role used only by Alembic migrations & seed script |
 | `ENABLE_DEMO_AUTH` | `true` | Local demo login toggle (automatically forced `false` in `production`) |
 | `DEMO_ACCESS_CODE` | `""` (empty locally; `>=12` chars in prod) | Production reviewer passcode gate (`POST /api/v1/auth/reviewer-session`) |
-| `JWT_SECRET_KEY` | `YOUR_DEVELOPMENT_JWT_SECRET_KEY_CHANGE_IN_PRODUCTION` | Must be `>=32` strong random characters without dev markers in production |
+| `JWT_SECRET_KEY` | `<GENERATE_A_RANDOM_LOCAL_JWT_SECRET>` | Must be `>=32` strong random characters without dev markers in production |
 | `APP_LLM_PROVIDER` | `ollama` (`mock` \| `ollama` \| `mistral` \| `gemini`) | Active LLM backend (`ollama` runs local `qwen3:4b-instruct`; `gemini` uses `GEMINI_API_KEY`) |
 | `GEMINI_API_KEY` | `""` | Google Gemini REST key (set via Secret Manager in Cloud Run) |
 | `VITE_API_BASE_URL` | `""` (same-origin on Cloud Run; optional `http://127.0.0.1:8000` locally) | Frontend API base URL |
@@ -267,9 +274,9 @@ Copy `.env.example` to `.env` (gitignored) and `frontend/.env.example` to `front
 
 ## 13. Database Setup & Seeding
 
-1. **Create database & split roles (`utility_admin_role`, `gateway_app_role`):**
+1. **Create database & split roles (`utility_admin_role`, `gateway_app_role`) using your local passwords from `.env`:**
    ```powershell
-   psql -U postgres -h 127.0.0.1 -p 5432 -f scripts/init_database.sql
+   psql -U postgres -h 127.0.0.1 -p 5432 -v app_pw="<LOCAL_DATABASE_PASSWORD>" -v admin_pw="<LOCAL_ADMIN_PASSWORD>" -f scripts/init_database.sql
    ```
 2. **Apply Alembic schema migrations (`001_initial_schemas`, `002_role_permissions`):**
    ```powershell

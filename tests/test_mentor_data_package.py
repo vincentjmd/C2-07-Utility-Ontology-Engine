@@ -100,13 +100,18 @@ def test_public_sample_export_package_and_db_counts():
 
 
 def test_public_sql_and_migration_artifacts_contain_no_secrets():
-    """Verifies Cloud SQL role template and Alembic migrations contain no hardcoded passwords."""
+    """Verifies Cloud SQL and local SQL role templates contain no hardcoded passwords."""
     cloudsql_roles = os.path.join(REPO_ROOT, "scripts", "cloud_sql", "init_cloudsql_roles.sql")
+    local_roles = os.path.join(REPO_ROOT, "scripts", "init_database.sql")
     assert os.path.isfile(cloudsql_roles)
-    sql_text = open(cloudsql_roles, "r", encoding="utf-8").read()
-    assert "REPLACE_WITH_SECRET_MANAGER" in sql_text
-    assert "gateway_secret_pass" not in sql_text
-    assert "admin_secret_pass" not in sql_text
+    assert os.path.isfile(local_roles)
+    cloud_sql_text = open(cloudsql_roles, "r", encoding="utf-8").read()
+    local_sql_text = open(local_roles, "r", encoding="utf-8").read()
+    assert "REPLACE_WITH_SECRET_MANAGER" in cloud_sql_text
+    assert ":'app_pw'" in local_sql_text and ":'admin_pw'" in local_sql_text
+    for text_body in (cloud_sql_text, local_sql_text):
+        assert "gateway_secret_pass" not in text_body
+        assert "admin_secret_pass" not in text_body
 
 
 @requires_internal_mentor_delivery

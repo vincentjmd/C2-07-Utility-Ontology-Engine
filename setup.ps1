@@ -347,16 +347,30 @@ if (Test-Path $FrontendDir) {
 Write-Host ""
 Write-Host "[5/7] Verifying Environment Configuration..." -ForegroundColor Yellow
 
+function New-LocalRandomToken {
+    param([int]$ByteLength = 24)
+    $bytes = New-Object byte[] $ByteLength
+    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    return ([Convert]::ToBase64String($bytes) -replace '[+/=]', '')
+}
+
 $RootEnv = Join-Path $ProjectRoot ".env"
 $RootEnvExample = Join-Path $ProjectRoot ".env.example"
 if (-not (Test-Path $RootEnv)) {
     if (Test-Path $RootEnvExample) {
-        Copy-Item $RootEnvExample $RootEnv
+        $localAppPw = New-LocalRandomToken 18
+        $localAdminPw = New-LocalRandomToken 18
+        $localJwtSecret = New-LocalRandomToken 36
+        $envContent = Get-Content $RootEnvExample -Raw
+        $envContent = $envContent.Replace("<LOCAL_DATABASE_PASSWORD>", $localAppPw)
+        $envContent = $envContent.Replace("<LOCAL_ADMIN_PASSWORD>", $localAdminPw)
+        $envContent = $envContent.Replace("<GENERATE_A_RANDOM_LOCAL_JWT_SECRET>", $localJwtSecret)
         # Adjust port if custom port was provided
         if ($PostgresPort -ne 5432 -or $PostgresHost -ne "127.0.0.1") {
-            (Get-Content $RootEnv) -replace ':5432/', ":$PostgresPort/" -replace '@127.0.0.1:', "@$PostgresHost`:" | Set-Content $RootEnv
+            $envContent = $envContent -replace ':5432/', ":$PostgresPort/" -replace '@127\.0\.0\.1:', "@$PostgresHost`:"
         }
-        Write-Host "  * Created root '.env' from '.env.example'." -ForegroundColor Green
+        Set-Content -Path $RootEnv -Value $envContent -Encoding UTF8
+        Write-Host "  * Created root '.env' from '.env.example' with generated local development credentials." -ForegroundColor Green
     } else {
         Write-Host "  WARNING: Neither .env nor .env.example found in project root." -ForegroundColor Yellow
     }
@@ -410,7 +424,17 @@ if ($LASTEXITCODE -eq 0) {
     if ($psqlExe -and (Test-Path $initScript)) {
         Write-Host "    Executing scripts/init_database.sql using psql ($psqlExe)..." -ForegroundColor Gray
         try {
-            & $psqlExe -U $PostgresSuperuser -h $PostgresHost -p $PostgresPort -f $initScript
+            $appPw = ""
+            $adminPw = ""
+            if (Test-Path $RootEnv) {
+                foreach ($line in Get-Content $RootEnv) {
+                    if ($line -match '^DATABASE_URL=.*://[^:]+:([^@]+)@') { $appPw = $matches[1] }
+                    if ($line -match '^ADMIN_DATABASE_URL=.*://[^:]+:([^@]+)@') { $adminPw = $matches[1] }
+                }
+            }
+            if (-not $appPw -or $appPw -eq '<LOCAL_DATABASE_PASSWORD>') { $appPw = New-LocalRandomToken 18 }
+            if (-not $adminPw -or $adminPw -eq '<LOCAL_ADMIN_PASSWORD>') { $adminPw = New-LocalRandomToken 18 }
+            & $psqlExe -U $PostgresSuperuser -h $PostgresHost -p $PostgresPort -v "app_pw=$appPw" -v "admin_pw=$adminPw" -f $initScript
             Start-Sleep -Seconds 1
             $testRes = & $VenvPython -c $testScript 2>&1
             if ($LASTEXITCODE -eq 0) {
@@ -427,8 +451,8 @@ if ($LASTEXITCODE -eq 0) {
         Write-Host "    --------------------------------------------------------------------" -ForegroundColor Yellow
         Write-Host "    MANUAL DATABASE INITIALIZATION REQUIRED:" -ForegroundColor White
         Write-Host "    Please run the following command in PowerShell / Command Prompt:" -ForegroundColor Yellow
-        Write-Host "      psql -U $PostgresSuperuser -h $PostgresHost -p $PostgresPort -f scripts/init_database.sql" -ForegroundColor Cyan
-        Write-Host "    Or open pgAdmin 4 and execute scripts/init_database.sql in Query Tool." -ForegroundColor Yellow
+        Write-Host "      psql -U $PostgresSuperuser -h $PostgresHost -p $PostgresPort -v app_pw='<LOCAL_DATABASE_PASSWORD>' -v admin_pw='<LOCAL_ADMIN_PASSWORD>' -f scripts/init_database.sql" -ForegroundColor Cyan
+        Write-Host "    Ensure those same passwords match DATABASE_URL and ADMIN_DATABASE_URL in .env." -ForegroundColor Yellow
         Write-Host "    --------------------------------------------------------------------" -ForegroundColor Yellow
         Write-Host ""
     }

@@ -1,6 +1,13 @@
+import os
+import sys
 import psycopg2
 
-conn = psycopg2.connect('postgresql://gateway_app_role:gateway_secret_pass@127.0.0.1:5432/utility_ontology_expanded')
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+from backend.app.config import settings
+
+db_url = os.getenv("DATABASE_URL") or settings.DATABASE_URL
+sync_url = db_url.replace("postgresql+asyncpg://", "postgresql://", 1).replace("postgresql+psycopg2://", "postgresql://", 1)
+conn = psycopg2.connect(sync_url)
 cur = conn.cursor()
 
 # Check sample consumer join with service_connection, pole, transformer, area

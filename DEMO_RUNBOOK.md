@@ -2,7 +2,7 @@
 
 **TechBharat AI CoE Cohort #2 — Final Product Release**  
 **Target Repository:** `C2-07-Utility-Ontology-Engine`  
-**Current Baseline Commit:** `feature/final-product`  
+**Branch:** `main`  
 **Dataset Scale:** Option A (Representative Visakhapatnam Network, 38,984 entities)
 
 ---
@@ -20,9 +20,15 @@ Ensure the following runtimes and services are available on the host machine:
 
 ## 2. Environment Configuration
 
-The application uses environment variables loaded from `.env` in the repository root.
+The application uses environment variables loaded from `.env` in the repository root (gitignored).
 
-Create or verify `.env`:
+> **Security Boundary Distinction:**
+> - **Local Development Credentials:** Generate your own random local passwords and signing keys in `.env` (or run `.\setup.ps1` to generate them automatically). Never reuse local values in production.
+> - **Synthetic Demonstration Data:** All `38,984` grid/consumer rows are synthetic Visakhapatnam demonstration fixtures; zero real consumer PII or live telemetry is used.
+> - **Production Secrets:** Production deployments inject strong random credentials via secure environment/Secret Manager variables (`APP_ENV=production` rejects development placeholders).
+> - **Reviewer Access Gate:** Live Cloud Run uses a secret `DEMO_ACCESS_CODE` for reviewer authentication (`POST /api/v1/auth/reviewer-session`), never stored in this repository.
+
+Create `.env` from `.env.example` and replace the placeholder tokens (`<LOCAL_DATABASE_PASSWORD>`, `<LOCAL_ADMIN_PASSWORD>`, `<GENERATE_A_RANDOM_LOCAL_JWT_SECRET>`):
 ```env
 # Application Settings
 APP_ENV=development
@@ -30,13 +36,13 @@ PORT=8000
 HOST=0.0.0.0
 CORS_ORIGINS=["http://localhost:3000","http://localhost:5173","http://127.0.0.1:3000","http://127.0.0.1:5173"]
 
-# Database Connections (Expanded Option A Production Profile)
-DATABASE_URL=postgresql+asyncpg://gateway_app_role:gateway_secret_pass@127.0.0.1:5432/utility_ontology_expanded
-ADMIN_DATABASE_URL=postgresql+psycopg2://utility_admin_role:admin_secret_pass@127.0.0.1:5432/utility_ontology_expanded
+# Database Connections (Replace placeholders with your local PostgreSQL role passwords)
+DATABASE_URL=postgresql+asyncpg://gateway_app_role:<LOCAL_DATABASE_PASSWORD>@127.0.0.1:5432/utility_ontology_expanded
+ADMIN_DATABASE_URL=postgresql+psycopg2://utility_admin_role:<LOCAL_ADMIN_PASSWORD>@127.0.0.1:5432/utility_ontology_expanded
 
-# Authentication (HMAC-SHA256 Demo Key)
+# Authentication (Generate a random >=32-char local secret; never commit .env)
 ENABLE_DEMO_AUTH=true
-JWT_SECRET_KEY=dev_insecure_jwt_secret_utility_gateway_2026_demo_only
+JWT_SECRET_KEY=<GENERATE_A_RANDOM_LOCAL_JWT_SECRET>
 JWT_ALGORITHM=HS256
 JWT_ACCESS_TOKEN_EXPIRE_MINUTES=60
 
@@ -68,11 +74,11 @@ alembic upgrade head
 ```
 
 ### Step B: Populate Calibrated Option A Dataset
-The database seeding tool includes a **fail-closed guard** that strictly prevents modifying or reseeding `utility_ontology_staging`. Always seed into `utility_ontology_expanded`:
+The database seeding tool includes a **fail-closed guard** that strictly prevents modifying or reseeding `utility_ontology_staging`. Always seed into an expanded or isolated database (using your `ADMIN_DATABASE_URL` password):
 ```powershell
-python scripts/seed_database.py --scale=expanded --target-db-url="postgresql+psycopg2://utility_admin_role:admin_secret_pass@127.0.0.1:5432/utility_ontology_expanded" --force-reset
+python scripts/seed_database.py --scale=expanded --target-db-url="postgresql+psycopg2://utility_admin_role:<LOCAL_ADMIN_PASSWORD>@127.0.0.1:5432/utility_ontology_expanded" --force-reset
 ```
-*Seeding completes deterministically in ~14 seconds and produces exactly 38,984 records.*
+*Seeding completes deterministically in ~14–19 seconds and produces exactly 38,984 records.*
 
 ---
 
@@ -81,7 +87,7 @@ python scripts/seed_database.py --scale=expanded --target-db-url="postgresql+psy
 ### Terminal 1: Backend API Gateway
 ```powershell
 .\.venv\Scripts\Activate.ps1
-$env:DATABASE_URL="postgresql+asyncpg://gateway_app_role:gateway_secret_pass@127.0.0.1:5432/utility_ontology_expanded"
+$env:DATABASE_URL="postgresql+asyncpg://gateway_app_role:<LOCAL_DATABASE_PASSWORD>@127.0.0.1:5432/utility_ontology_expanded"
 uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 *Verify readiness at: [http://127.0.0.1:8000/health](http://127.0.0.1:8000/health) (returns `{"status":"HEALTHY","database_connected":true}`)*

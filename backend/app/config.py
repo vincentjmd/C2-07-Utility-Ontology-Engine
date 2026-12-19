@@ -11,7 +11,7 @@ class Settings(BaseSettings):
         extra="ignore"
     )
 
-    # Database
+    # Database (offline/local development defaults; override via .env or Secret Manager)
     DATABASE_URL: str = Field(
         default="postgresql+asyncpg://gateway_app_role:gateway_secret_pass@localhost:5432/utility_ontology_db",
         description="Async connection URL for runtime gateway app role"
@@ -34,7 +34,7 @@ class Settings(BaseSettings):
         "http://127.0.0.1:5173",
     ]
 
-    # Authentication & Reviewer Access Gate
+    # Authentication & Reviewer Access Gate (dev-only JWT fallback rejected in APP_ENV=production)
     ENABLE_DEMO_AUTH: bool = True
     DEMO_ACCESS_CODE: str = ""
     JWT_SECRET_KEY: str = "dev_insecure_jwt_secret_utility_gateway_2026_demo_only"

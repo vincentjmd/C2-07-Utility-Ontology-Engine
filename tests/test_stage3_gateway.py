@@ -939,6 +939,7 @@ def test_production_config_rejects_insecure_jwt_secret():
     with pytest.raises(ValueError) as exc:
         Settings(
             APP_ENV="production",
+            # Intentional test-only fixture verifying production rejects the dev default marker
             JWT_SECRET_KEY="dev_insecure_jwt_secret_utility_gateway_2026_demo_only",
         )
     assert "Production security violation" in str(exc.value)
