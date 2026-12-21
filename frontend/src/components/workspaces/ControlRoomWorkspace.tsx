@@ -287,7 +287,10 @@ export const ControlRoomWorkspace: React.FC<ControlRoomWorkspaceProps> = ({
                     className="px-4 py-2 bg-amber-50 border-b border-amber-200 text-amber-900 text-xs flex items-center justify-between gap-2"
                   >
                     <span>
-                      GIS Filter: <strong className="font-mono">{gisStatusFilter}</strong> Outages Only — {shownPts} shown ({excludedPts} non-matching excluded)
+                      GIS Filter: <strong className="font-mono">{gisStatusFilter}</strong> Outages Only — {shownPts} shown
+                      {shownPts === 0
+                        ? ` — no ${gisStatusFilter.toLowerCase()} outages recorded in ${selectedArea} (${excludedPts} non-matching excluded)`
+                        : ` (${excludedPts} non-matching excluded)`}
                     </span>
                     {onChangeGisStatusFilter && (
                       <button
@@ -330,6 +333,7 @@ export const ControlRoomWorkspace: React.FC<ControlRoomWorkspaceProps> = ({
                   zoom={mapZoom}
                   highlightedAssetIds={highlightedAssetIds}
                   highlightStatusMap={highlightStatusMap}
+                  gisStatusFilter={gisStatusFilter}
                 />
               </div>
             </SectionCard>

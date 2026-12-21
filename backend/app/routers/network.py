@@ -50,6 +50,24 @@ async def get_authorized_division_scope(
     return user.division_scope
 
 
+INFRASTRUCTURE_TOPOLOGY_ROLES = {"control_room", "field_engineer", "auditor", "dispatcher"}
+
+
+async def verify_infrastructure_topology_role(
+    user: AuthenticatedUser = Depends(get_current_user),
+) -> AuthenticatedUser:
+    """Enforce RBAC parity with tool_registry for grid infrastructure topology routes."""
+    if (user.user_role or "").strip().lower() not in INFRASTRUCTURE_TOPOLOGY_ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                f"Role '{user.user_role}' is not authorized to access grid infrastructure topology endpoints. "
+                "Use consumer-level hierarchy or supply continuity lookups."
+            ),
+        )
+    return user
+
+
 # -----------------------------------------------------------------------------
 # Endpoints
 # -----------------------------------------------------------------------------
@@ -87,6 +105,7 @@ async def get_feeder_tree(
     feeder_id: str,
     include_consumers: bool = Query(False, description="Whether to include detailed consumer models per pole"),
     division_scope: str = Depends(get_authorized_division_scope),
+    _role_user: AuthenticatedUser = Depends(verify_infrastructure_topology_role),
     session: AsyncSession = Depends(get_async_session),
 ):
     repo = NetworkRepository(session)
@@ -117,6 +136,7 @@ async def get_substation_tree(
     substation_id: str,
     include_consumers: bool = Query(False, description="Whether to include detailed consumer models per pole"),
     division_scope: str = Depends(get_authorized_division_scope),
+    _role_user: AuthenticatedUser = Depends(verify_infrastructure_topology_role),
     session: AsyncSession = Depends(get_async_session),
 ):
     repo = NetworkRepository(session)
@@ -141,6 +161,7 @@ async def get_substation_tree(
 async def get_transformer_hierarchy(
     transformer_id: str,
     division_scope: str = Depends(get_authorized_division_scope),
+    _role_user: AuthenticatedUser = Depends(verify_infrastructure_topology_role),
     session: AsyncSession = Depends(get_async_session),
 ):
     repo = NetworkRepository(session)
@@ -164,6 +185,7 @@ async def get_transformer_hierarchy(
 async def get_pole_consumers(
     pole_id: str,
     division_scope: str = Depends(get_authorized_division_scope),
+    _role_user: AuthenticatedUser = Depends(verify_infrastructure_topology_role),
     session: AsyncSession = Depends(get_async_session),
 ):
     repo = NetworkRepository(session)

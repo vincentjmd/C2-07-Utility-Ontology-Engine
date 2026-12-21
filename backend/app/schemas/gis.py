@@ -265,6 +265,11 @@ class TransformerProperties(BaseModel):
     status: str
     capacity_kva: float
     source_updated_at: str
+    active_outage_count: int = 0
+    restored_outage_count: int = 0
+    conflict_count: int = 0
+    outage_status: Optional[str] = None
+    latest_outage_id: Optional[str] = None
 
 
 class PoleProperties(BaseModel):

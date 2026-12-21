@@ -89,6 +89,7 @@ interface NetworkMapProps {
   zoom?: number;
   highlightedAssetIds?: string[];
   highlightStatusMap?: Record<string, string>;
+  gisStatusFilter?: 'ALL' | 'ACTIVE' | 'RESTORED';
 }
 
 export const NetworkMap: React.FC<NetworkMapProps> = ({
@@ -100,6 +101,7 @@ export const NetworkMap: React.FC<NetworkMapProps> = ({
   zoom = 13,
   highlightedAssetIds,
   highlightStatusMap,
+  gisStatusFilter = 'ALL',
 }) => {
   const [selectedAsset, setSelectedAsset] = useState<GeoJSONFeature | null>(null);
   const [isLegendOpen, setIsLegendOpen] = useState(() =>
@@ -552,9 +554,25 @@ export const NetworkMap: React.FC<NetworkMapProps> = ({
           const subProps = isSubstation ? (props as SubstationProperties) : null;
           const dtsProps = !isSubstation ? (props as TransformerProperties) : null;
 
-          const highlightStatus = highlightStatusMap?.[feature.id] ||
+          const explicitHighlight = highlightStatusMap?.[feature.id] ||
             (dtsProps?.transformer_code && highlightStatusMap?.[dtsProps.transformer_code]) ||
             (highlightedAssetIds?.includes(feature.id) ? 'HIGHLIGHT_CYAN' : null);
+
+          const activeCnt = Number(dtsProps?.active_outage_count ?? 0);
+          const restoredCnt = Number(dtsProps?.restored_outage_count ?? 0);
+          const conflictCnt = Number(dtsProps?.conflict_count ?? 0);
+          const derivedOutageStatus = !isSubstation
+            ? gisStatusFilter === 'RESTORED'
+              ? restoredCnt > 0
+                ? 'RESTORED'
+                : null
+              : conflictCnt > 0
+              ? 'CONFLICT_AMBER'
+              : activeCnt > 0
+              ? 'OUTAGE_ACTIVE'
+              : null
+            : null;
+          const highlightStatus = explicitHighlight || derivedOutageStatus;
 
           let icon = transformerOperationalIcon;
           if (isSubstation) {
@@ -621,6 +639,24 @@ export const NetworkMap: React.FC<NetworkMapProps> = ({
                       <strong>Division:</strong> {dtsProps?.division_id}
                       <br />
                       <strong>Status:</strong> <span style={{ color: dtsProps?.status === 'IN_SERVICE' ? '#16a34a' : '#dc2626', fontWeight: 'bold' }}>{dtsProps?.status}</span>
+                      {(activeCnt > 0 || restoredCnt > 0 || conflictCnt > 0) && (
+                        <>
+                          <br />
+                          <strong>Outage Summary:</strong>{' '}
+                          <span style={{ color: conflictCnt > 0 ? '#d97706' : activeCnt > 0 ? '#dc2626' : '#059669', fontWeight: 'bold' }}>
+                            {activeCnt > 0 ? `${activeCnt} Active` : ''}
+                            {activeCnt > 0 && restoredCnt > 0 ? ' · ' : ''}
+                            {restoredCnt > 0 ? `${restoredCnt} Restored` : ''}
+                            {conflictCnt > 0 ? ' (OMS/WFM Conflict)' : ''}
+                          </span>
+                          {dtsProps?.latest_outage_id && (
+                            <>
+                              <br />
+                              <strong>Latest Outage:</strong> {dtsProps.latest_outage_id}
+                            </>
+                          )}
+                        </>
+                      )}
                       <br />
                       <button
                         style={{

@@ -285,10 +285,23 @@ export const App: React.FC<AppProps> = ({ initialPath, initialSession }) => {
   const [highlightStatusMap, setHighlightStatusMap] = useState<Record<string, string>>({});
   const [gisOutageStatusFilter, setGisOutageStatusFilter] = useState<'ALL' | 'ACTIVE' | 'RESTORED'>('ALL');
   const gisOutageStatusFilterRef = useRef<'ALL' | 'ACTIVE' | 'RESTORED'>('ALL');
-  const updateGisOutageStatusFilter = useCallback((f: 'ALL' | 'ACTIVE' | 'RESTORED') => {
-    gisOutageStatusFilterRef.current = f;
-    setGisOutageStatusFilter(f);
-  }, []);
+  const gisFilterSourceRef = useRef<'ai' | 'manual'>('manual');
+  const updateGisOutageStatusFilter = useCallback(
+    (f: 'ALL' | 'ACTIVE' | 'RESTORED', source: 'ai' | 'manual' = 'manual') => {
+      gisFilterSourceRef.current = source;
+      gisOutageStatusFilterRef.current = f;
+      setGisOutageStatusFilter(f);
+    },
+    []
+  );
+  const handleManualGisStatusFilterChange = useCallback(
+    (f: 'ALL' | 'ACTIVE' | 'RESTORED') => {
+      setHighlightedAssetIds([]);
+      setHighlightStatusMap({});
+      updateGisOutageStatusFilter(f, 'manual');
+    },
+    [updateGisOutageStatusFilter]
+  );
 
   const displayedAssetCollection = useMemo<GeoJSONFeatureCollection | null>(() => {
     if (!assetCollection || gisOutageStatusFilter === 'ALL') {
@@ -296,11 +309,30 @@ export const App: React.FC<AppProps> = ({ initialPath, initialSession }) => {
     }
     const targetHighlight = gisOutageStatusFilter === 'ACTIVE' ? 'OUTAGE_ACTIVE' : 'RESTORED';
     const hlSet = new Set(highlightedAssetIds);
+    const useAiSubsetOnly = gisFilterSourceRef.current === 'ai' && hlSet.size > 0;
     const filteredFeatures = (assetCollection.features || []).filter((f) => {
       if (f.geometry?.type === 'Polygon' || (f.properties as any)?.asset_type === 'area_boundary') {
         return true;
       }
-      return hlSet.has(f.id) && highlightStatusMap[f.id] === targetHighlight;
+      if (useAiSubsetOnly) {
+        return (
+          hlSet.has(f.id) &&
+          (highlightStatusMap[f.id] === targetHighlight ||
+            (gisOutageStatusFilter === 'ACTIVE' && highlightStatusMap[f.id] === 'CONFLICT_AMBER'))
+        );
+      }
+      const props = (f.properties || {}) as Record<string, any>;
+      if (gisOutageStatusFilter === 'ACTIVE') {
+        return (
+          Number(props.active_outage_count ?? 0) > 0 ||
+          (hlSet.has(f.id) &&
+            (highlightStatusMap[f.id] === 'OUTAGE_ACTIVE' || highlightStatusMap[f.id] === 'CONFLICT_AMBER'))
+        );
+      }
+      return (
+        Number(props.restored_outage_count ?? 0) > 0 ||
+        (hlSet.has(f.id) && highlightStatusMap[f.id] === 'RESTORED')
+      );
     });
     return {
       ...assetCollection,
@@ -406,27 +438,29 @@ export const App: React.FC<AppProps> = ({ initialPath, initialSession }) => {
     }
   }, [currentSession, assetCollection, isMapLoading, mapError, selectedArea, loadGisAssets]);
 
-  // CSV export for area assets
+  // CSV export for area assets (respects active GIS outage status filter)
   const exportAreaAssetsCsv = () => {
-    if (!assetCollection || !assetCollection.features || assetCollection.features.length === 0) return;
+    const exportCollection = displayedAssetCollection || assetCollection;
+    if (!exportCollection || !exportCollection.features || exportCollection.features.length === 0) return;
     const escapeCsv = (val: any) => {
       if (val === null || val === undefined) return '""';
       const s = String(val).replace(/"/g, '""');
       return `"${s}"`;
     };
-    const headers = ['Asset ID', 'Code / Name', 'Type', 'Division', 'Area', 'Latitude', 'Longitude', 'Status'];
-    const rows = assetCollection.features.map((f) => {
+    const headers = ['Asset ID', 'Code / Name', 'Type', 'Division', 'Area', 'Latitude', 'Longitude', 'Status', 'Outage Status'];
+    const rows = exportCollection.features.map((f) => {
       const p: any = f.properties || {};
-      const coords = f.geometry?.coordinates || [];
+      const coords = f.geometry?.type === 'Point' ? f.geometry.coordinates : [];
       return [
         p.asset_id || p.transformer_id || p.pole_id || f.id,
-        p.asset_code || p.transformer_code || p.pole_code || p.substation_name || f.id,
+        p.asset_code || p.transformer_code || p.pole_code || p.substation_name || p.area_name || f.id,
         p.asset_type || 'N/A',
         p.division_id || 'N/A',
         p.area_name || selectedArea,
-        coords[1] ?? '',
-        coords[0] ?? '',
+        coords[1] ?? p.center_latitude ?? '',
+        coords[0] ?? p.center_longitude ?? '',
         p.status || 'IN_SERVICE',
+        p.outage_status || 'N/A',
       ];
     });
     const csvContent = [headers.map(escapeCsv).join(','), ...rows.map((r) => r.map(escapeCsv).join(','))].join('\r\n');
@@ -933,17 +967,17 @@ export const App: React.FC<AppProps> = ({ initialPath, initialSession }) => {
 
         if (viz.action === 'FOCUS_LOCALITY' && viz.area_name) {
           await syncMapExtentIfAuthorized(viz.area_name, false);
-          updateGisOutageStatusFilter(targetGisOutageFilter);
+          updateGisOutageStatusFilter(targetGisOutageFilter, 'ai');
           setHighlightedAssetIds(viz.asset_ids || []);
           setHighlightStatusMap(styling);
         } else if (viz.action === 'HIGHLIGHT_ASSETS' || viz.action === 'HIGHLIGHT_AFFECTED_ASSETS') {
           await syncMapExtentIfAuthorized(viz.area_name, true);
-          updateGisOutageStatusFilter(targetGisOutageFilter);
+          updateGisOutageStatusFilter(targetGisOutageFilter, 'ai');
           setHighlightedAssetIds(viz.asset_ids || []);
           setHighlightStatusMap(styling);
         } else if (viz.action === 'SHOW_TOPOLOGY_PATH') {
           await syncMapExtentIfAuthorized(viz.area_name, true);
-          updateGisOutageStatusFilter('ALL');
+          updateGisOutageStatusFilter('ALL', 'ai');
           setHighlightedAssetIds(viz.asset_ids || []);
           setHighlightStatusMap(styling);
         } else if (viz.action === 'SHOW_COMPARISON_CHART') {
@@ -1603,7 +1637,7 @@ export const App: React.FC<AppProps> = ({ initialPath, initialSession }) => {
                 : undefined;
             if (reqGisSt === 'ACTIVE' || reqGisSt === 'RESTORED') {
               if (gisOutageStatusFilterRef.current !== reqGisSt) {
-                updateGisOutageStatusFilter(reqGisSt as 'ACTIVE' | 'RESTORED');
+                updateGisOutageStatusFilter(reqGisSt as 'ACTIVE' | 'RESTORED', 'ai');
               }
             }
             const filterVerified =
@@ -1940,14 +1974,16 @@ export const App: React.FC<AppProps> = ({ initialPath, initialSession }) => {
                 onSelectAuditLog={handleSelectAuditLog}
                 selectedArea={selectedArea}
                 onSelectArea={(area) => {
-                  updateGisOutageStatusFilter('ALL');
+                  setHighlightedAssetIds([]);
+                  setHighlightStatusMap({});
+                  gisFilterSourceRef.current = 'manual';
                   setSelectedArea(area);
                   loadGisAssets(area);
                 }}
                 assetCollection={displayedAssetCollection}
                 rawMapAssetsCount={(assetCollection?.features || []).filter((f) => f.geometry?.type === 'Point').length}
                 gisStatusFilter={gisOutageStatusFilter}
-                onChangeGisStatusFilter={updateGisOutageStatusFilter}
+                onChangeGisStatusFilter={handleManualGisStatusFilterChange}
                 poleCollection={poleCollection}
                 selectedTransformer={selectedTransformer}
                 onSelectTransformer={handleSelectTransformer}
@@ -2006,14 +2042,16 @@ export const App: React.FC<AppProps> = ({ initialPath, initialSession }) => {
                 onOpenAssistant={openUnifiedAssistant}
                 selectedArea={selectedArea}
                 onSelectArea={(area) => {
-                  updateGisOutageStatusFilter('ALL');
+                  setHighlightedAssetIds([]);
+                  setHighlightStatusMap({});
+                  gisFilterSourceRef.current = 'manual';
                   setSelectedArea(area);
                   loadGisAssets(area);
                 }}
                 assetCollection={displayedAssetCollection}
                 rawMapAssetsCount={(assetCollection?.features || []).filter((f) => f.geometry?.type === 'Point').length}
                 gisStatusFilter={gisOutageStatusFilter}
-                onChangeGisStatusFilter={updateGisOutageStatusFilter}
+                onChangeGisStatusFilter={handleManualGisStatusFilterChange}
                 poleCollection={poleCollection}
                 selectedTransformer={selectedTransformer}
                 onSelectTransformer={handleSelectTransformer}
