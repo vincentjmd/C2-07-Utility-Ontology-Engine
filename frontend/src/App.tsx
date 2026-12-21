@@ -276,6 +276,11 @@ export const App: React.FC<AppProps> = ({ initialPath, initialSession }) => {
   const [assetCollection, setAssetCollection] = useState<GeoJSONFeatureCollection | null>(null);
   const assetCollectionRef = useRef<GeoJSONFeatureCollection | null>(null);
   const [poleCollection, setPoleCollection] = useState<GeoJSONFeatureCollection | null>(null);
+  const poleCollectionRef = useRef<GeoJSONFeatureCollection | null>(null);
+  const updatePoleCollection = useCallback((next: GeoJSONFeatureCollection | null) => {
+    poleCollectionRef.current = next;
+    setPoleCollection(next);
+  }, []);
   const [selectedTransformer, setSelectedTransformer] = useState<string | null>(null);
   const [mapCenter, setMapCenter] = useState<[number, number]>([17.723, 83.318]);
   const [mapZoom, setMapZoom] = useState<number>(13);
@@ -447,7 +452,7 @@ export const App: React.FC<AppProps> = ({ initialPath, initialSession }) => {
       const s = String(val).replace(/"/g, '""');
       return `"${s}"`;
     };
-    const headers = ['Asset ID', 'Code / Name', 'Type', 'Division', 'Area', 'Latitude', 'Longitude', 'Status', 'Outage Status'];
+    const headers = ['Asset ID', 'Code / Name', 'Type', 'Division', 'Area', 'Latitude', 'Longitude', 'Status', 'Outage Status', 'Active Outage Count', 'Restored Outage Count'];
     const rows = exportCollection.features.map((f) => {
       const p: any = f.properties || {};
       const coords = f.geometry?.type === 'Point' ? f.geometry.coordinates : [];
@@ -461,6 +466,8 @@ export const App: React.FC<AppProps> = ({ initialPath, initialSession }) => {
         coords[0] ?? p.center_longitude ?? '',
         p.status || 'IN_SERVICE',
         p.outage_status || 'N/A',
+        p.active_outage_count ?? 0,
+        p.restored_outage_count ?? 0,
       ];
     });
     const csvContent = [headers.map(escapeCsv).join(','), ...rows.map((r) => r.map(escapeCsv).join(','))].join('\r\n');
@@ -997,9 +1004,9 @@ export const App: React.FC<AppProps> = ({ initialPath, initialSession }) => {
           resp.visualization?.asset_type === 'pole' ||
           featureColl.features.some((f: any) => f.properties?.asset_type === 'pole');
         if (isPoleLayer) {
-          setPoleCollection(featureColl);
+          updatePoleCollection(featureColl);
         } else {
-          setPoleCollection(null);
+          updatePoleCollection(null);
           assetCollectionRef.current = featureColl;
           setAssetCollection(featureColl);
         }
@@ -1645,6 +1652,8 @@ export const App: React.FC<AppProps> = ({ initialPath, initialSession }) => {
               reqGisSt === 'ALL' ||
               gisOutageStatusFilterRef.current === reqGisSt;
             const rawPts = (assetCollectionRef.current?.features || []).filter((f) => f.geometry?.type === 'Point');
+            const polePts = (poleCollectionRef.current?.features || []).filter((f) => f.geometry?.type === 'Point');
+            const combinedPts = [...rawPts, ...polePts];
             const stMap = resp.visualization?.status_styling || resp.visualization?.status_map || {};
             const expectedHl = reqGisSt === 'RESTORED' ? 'RESTORED' : 'OUTAGE_ACTIVE';
             const hlIdSet = new Set(wa.entity_ids || []);
@@ -1658,8 +1667,8 @@ export const App: React.FC<AppProps> = ({ initialPath, initialSession }) => {
                 : 0;
             const targetAssetsMissing =
               (wa.entity_ids || []).length > 0 &&
-              rawPts.length > 0 &&
-              !rawPts.some((f) => hlIdSet.has(f.id));
+              combinedPts.length > 0 &&
+              !combinedPts.some((f) => hlIdSet.has(f.id));
             const ok = gisSyncSucceeded && filterVerified && !targetAssetsMissing;
             return {
               status: ok ? 'APPLIED' : 'FAILED',

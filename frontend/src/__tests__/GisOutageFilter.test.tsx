@@ -261,6 +261,7 @@ describe('Manual GIS Outage Status Filter Regressions', () => {
     fireEvent.change(filterSelect, { target: { value: 'ACTIVE' } });
     const badgeActive = await screen.findByTestId('gis-active-filter-badge');
     expect(badgeActive).toHaveTextContent(/ACTIVE Outages Only — 2 shown \(2 non-matching excluded\)/i);
+    expect(badgeActive).toHaveTextContent(/multi-incident transformers appear in both/i);
     expect(screen.getAllByTestId('map-marker')).toHaveLength(2);
 
     // Click Refresh -> preserves ACTIVE filter and still displays 2 markers

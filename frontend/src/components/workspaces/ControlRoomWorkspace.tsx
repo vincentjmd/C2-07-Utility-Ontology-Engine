@@ -291,6 +291,7 @@ export const ControlRoomWorkspace: React.FC<ControlRoomWorkspaceProps> = ({
                       {shownPts === 0
                         ? ` — no ${gisStatusFilter.toLowerCase()} outages recorded in ${selectedArea} (${excludedPts} non-matching excluded)`
                         : ` (${excludedPts} non-matching excluded)`}
+                      {' '}· <span className="text-[11px] text-amber-800">Counts distinct assets with &ge;1 {gisStatusFilter.toLowerCase()} outage (multi-incident transformers appear in both Active &amp; Restored).</span>
                     </span>
                     {onChangeGisStatusFilter && (
                       <button

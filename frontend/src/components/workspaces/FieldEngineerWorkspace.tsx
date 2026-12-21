@@ -945,9 +945,14 @@ export const FieldEngineerWorkspace: React.FC<FieldEngineerWorkspaceProps> = ({
                   >
                     <span>
                       GIS Outage Filter Applied: <strong className="font-mono">{gisStatusFilter}</strong> Only — {shownPts} matching asset(s) shown
-                      {shownPts === 0
+                      {gisStatusFilter === 'RESTORED'
+                        ? shownPts === 0
+                          ? ` — no restored outages recorded in ${selectedArea} (${excludedPts} non-matching excluded)`
+                          : ` (${excludedPts} non-matching excluded)`
+                        : shownPts === 0
                         ? ` — no ${gisStatusFilter.toLowerCase()} outages recorded in ${selectedArea} (${excludedPts} restored/healthy excluded)`
                         : ` (${excludedPts} restored/healthy excluded)`}
+                      {' '}· <span className="text-[11px] text-amber-800">Distinct assets with &ge;1 {gisStatusFilter.toLowerCase()} outage (non-additive across multi-incident assets).</span>
                     </span>
                     {onChangeGisStatusFilter && (
                       <button
