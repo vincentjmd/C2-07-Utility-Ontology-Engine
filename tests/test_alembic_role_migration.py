@@ -113,3 +113,23 @@ def test_migration_002_succeeds_and_applies_least_privilege_grants(monkeypatch):
             )
             conn.execute(text(f"DROP DATABASE IF EXISTS {tmp_db};"))
         maint_engine.dispose()
+
+
+def test_alembic_get_url_fails_safely_when_admin_database_url_missing(monkeypatch):
+    """Alembic migrations must refuse execution when ADMIN_DATABASE_URL is unset or weak in production."""
+    from backend.app.config import settings as app_settings
+
+    monkeypatch.setattr(app_settings, "APP_ENV", "production")
+    monkeypatch.setattr(app_settings, "ADMIN_DATABASE_URL", "")
+    monkeypatch.delenv("ADMIN_DATABASE_URL", raising=False)
+
+    alembic_cfg = Config(str(REPO_ROOT / "alembic.ini"))
+    with pytest.raises(RuntimeError, match="ADMIN_DATABASE_URL is required"):
+        command.upgrade(alembic_cfg, "head")
+
+    monkeypatch.setenv(
+        "ADMIN_DATABASE_URL",
+        "postgresql+psycopg2://utility_admin_role:admin_secret_pass@127.0.0.1:5432/utility_ontology_db",
+    )
+    with pytest.raises(ValueError, match="ADMIN_DATABASE_URL"):
+        command.upgrade(alembic_cfg, "head")

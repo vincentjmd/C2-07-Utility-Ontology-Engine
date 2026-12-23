@@ -113,9 +113,17 @@ class Settings(BaseSettings):
                     "(at least 32 characters) and cannot contain default/development placeholders."
                 )
 
-            # 4. Reject default development database passwords and unresolved placeholders
+            # 4. Reject default development database passwords and unresolved placeholders on runtime DATABASE_URL
             self._validate_production_database_url("DATABASE_URL", self.DATABASE_URL)
-            self._validate_production_database_url("ADMIN_DATABASE_URL", self.ADMIN_DATABASE_URL)
+
+            # ADMIN_DATABASE_URL is optional for normal runtime startup (least-privilege DATABASE_URL only).
+            # When omitted or empty in production, clear any dev default instead of retaining admin_secret_pass.
+            admin_url = (self.ADMIN_DATABASE_URL or "").strip()
+            if "ADMIN_DATABASE_URL" in self.model_fields_set and admin_url:
+                self._validate_production_database_url("ADMIN_DATABASE_URL", admin_url)
+                self.ADMIN_DATABASE_URL = admin_url
+            else:
+                self.ADMIN_DATABASE_URL = ""
 
             # 5. If a reviewer demo access gate is configured in production, validate its strength
             if self.DEMO_ACCESS_CODE:

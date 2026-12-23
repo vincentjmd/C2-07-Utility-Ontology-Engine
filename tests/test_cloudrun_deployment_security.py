@@ -99,6 +99,39 @@ def test_production_accepts_managed_tcp_and_dev_mode_allows_local_defaults(monke
     assert "gateway_app_role" in dev_cfg.DATABASE_URL
 
 
+def test_production_runtime_startup_succeeds_without_admin_database_url(monkeypatch):
+    """Cloud Run / production runtime must boot with only least-privilege DATABASE_URL."""
+    import backend.app.database as db_mod
+
+    monkeypatch.delenv("ADMIN_DATABASE_URL", raising=False)
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("DATABASE_URL", VALID_PROD_RUNTIME_DB)
+    monkeypatch.setenv("JWT_SECRET_KEY", "c207_prod_signing_key_9f8e7d6c5b4a3210fedcba987654")
+
+    prod_cfg = Settings(_env_file=None)
+    assert prod_cfg.ADMIN_DATABASE_URL == ""
+    assert prod_cfg.DATABASE_URL == VALID_PROD_RUNTIME_DB
+    assert prod_cfg.ENABLE_DEMO_AUTH is False
+
+    empty_explicit_cfg = Settings(
+        _env_file=None,
+        APP_ENV="production",
+        DATABASE_URL=VALID_PROD_RUNTIME_DB,
+        ADMIN_DATABASE_URL="",
+        JWT_SECRET_KEY="c207_prod_signing_key_9f8e7d6c5b4a3210fedcba987654",
+    )
+    assert empty_explicit_cfg.ADMIN_DATABASE_URL == ""
+
+    engine, factory = db_mod.create_admin_engine_and_factory(prod_cfg.ADMIN_DATABASE_URL)
+    assert engine is None
+    assert factory is None
+
+    monkeypatch.setattr(db_mod, "sync_admin_session_factory", None)
+    monkeypatch.setattr(db_mod.settings, "ADMIN_DATABASE_URL", "")
+    with pytest.raises(RuntimeError, match="ADMIN_DATABASE_URL is required"):
+        db_mod.get_sync_admin_session()
+
+
 def test_settings_accepts_cloud_run_port_8080(monkeypatch):
     monkeypatch.setenv("PORT", "8080")
     cfg = Settings()

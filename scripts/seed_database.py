@@ -29,7 +29,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine.url import make_url
 from backend.app.config import settings
-from backend.app.database import sync_admin_engine
+from backend.app.database import require_admin_database_url, sync_admin_engine
 
 
 # ==============================================================================
@@ -644,6 +644,8 @@ def seed_database(
 
     start_time = time.perf_counter()
     engine = target_engine if target_engine is not None else sync_admin_engine
+    if engine is None:
+        require_admin_database_url("seed_database")
 
     # Fail-closed guard check
     db_name = verify_safe_target_database(engine, allow_staging=allow_staging, scale_name=scale_name)

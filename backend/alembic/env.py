@@ -7,7 +7,7 @@ from alembic import context
 import sys
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
-from backend.app.config import settings
+from backend.app.config import Settings, settings
 from backend.app.models.base import Base
 import backend.app.models  # Ensures all models are registered
 
@@ -22,7 +22,17 @@ SCHEMAS = ["network_gis", "cis", "oms", "wfm", "audit"]
 
 
 def get_url() -> str:
-    return os.getenv("ADMIN_DATABASE_URL", settings.ADMIN_DATABASE_URL)
+    env_override = os.getenv("ADMIN_DATABASE_URL")
+    raw = env_override if env_override is not None else settings.ADMIN_DATABASE_URL
+    url = (raw or "").strip()
+    if not url:
+        raise RuntimeError(
+            "ADMIN_DATABASE_URL is required to execute Alembic database migrations. "
+            "Set ADMIN_DATABASE_URL explicitly; runtime DATABASE_URL cannot be used for DDL migrations."
+        )
+    if settings.APP_ENV.lower() == "production":
+        Settings._validate_production_database_url("ADMIN_DATABASE_URL", url)
+    return url
 
 
 def run_migrations_offline() -> None:
