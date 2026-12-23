@@ -36,6 +36,11 @@ export interface TransformerProperties {
   status: string;
   capacity_kva: number;
   source_updated_at: string;
+  active_outage_count?: number;
+  restored_outage_count?: number;
+  conflict_count?: number;
+  outage_status?: 'CONFLICT' | 'ACTIVE' | 'RESTORED' | 'NONE' | string | null;
+  latest_outage_id?: string | null;
 }
 
 export interface PoleProperties {

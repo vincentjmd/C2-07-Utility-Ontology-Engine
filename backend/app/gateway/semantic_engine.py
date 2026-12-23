@@ -931,13 +931,44 @@ def _extract_partial_numeric_by_type(text: str) -> Tuple[Optional[str], Optional
 def _is_pure_scada_telemetry_query(q_low: str) -> bool:
     """Detect queries strictly requesting live SCADA / unmodeled field telemetry."""
     if re.search(
-        r"\b(?:amperes|amperage|right\s+this\s+second|live\s+(?:load|amps|amperage|current|voltage|frequency)|current\s+load|current\s+flow|flowing\s+(?:through|in)|voltage\s+reading|scada|earth\s+resistance|smart\s*meter|meter\s+reading|kwh|units?\s+consumed|contract\s+demand|billing\s+(?:arrears|dues)|crew\s+(?:location|gps|coordinates))\b",
+        r"\b(?:amperes|amperage|right\s+this\s+second|"
+        r"live\s+(?:real[-\s]*time\s+)?(?:load|amps|amperage|current|voltage|power|frequency|kw|mw|telemetry)|"
+        r"real[-\s]*time\s+(?:voltage|current|load|power|amps|amperage|telemetry|reading|readings)|"
+        r"(?:kw|mw)\s+load|percentage\s+loading|instantaneous\s+(?:load|voltage|current|power)|"
+        r"current\s+load|current\s+flow|flowing\s+(?:through|in)|voltage\s+reading|scada|earth\s+resistance|"
+        r"smart\s*meter|meter\s+reading|kwh|units?\s+consumed|contract\s+demand|billing\s+(?:arrears|dues)|"
+        r"crew\s+(?:location|gps|coordinates))\b",
         q_low,
     ):
         return True
     if "amps" in q_low and not any(w in q_low for w in ("max_capacity_amps", "max capacity", "rated amps", "ampacity", "maximum amps", "capacity_amps")):
         return True
     return False
+
+
+def _is_imperative_write_command(q_low: str) -> bool:
+    """Detect direct imperative operational mutation or dispatch commands in read-only Phase 1 gateway."""
+    if re.match(r"^\s*(?:why|what|explain|how\s+(?:many|much|does|do|is)|compare|which|show\s+recent\s+denied)\b", q_low):
+        return False
+    if any(tok in q_low for tok in ("python", "script", "source code", "javascript", "bash script", "powershell script")):
+        return False
+    # Strip benign read-only navigation, status adjectives, and UI filter phrases
+    cleaned = re.sub(
+        r"\b(?:open|view|show|inspect)\s+(?:the\s+)?(?:details|operational\s+console|grid\s+dashboard|dashboard|topology(?:\s+explorer)?|local\s+gis|work\s*orders?|complaints?|audit|console)\b"
+        r"|\b(?:show|list|find|get|count|are|is|remain|remaining|still)\s+(?:the\s+|any\s+)?(?:open|active|restored|closed|completed)\b"
+        r"|\b(?:status|outage|division|locality|area)\s+filter\b",
+        " ",
+        q_low,
+    )
+    return bool(
+        re.search(
+            r"\b(?:mark|set|update|change|modify)\b.*\b(?:restored|active|closed|completed|in_progress|on_site|outage|work\s*order|complaint|status|record|database|table)\b"
+            r"|\b(?:dispatch|assign|schedule|send)\s+(?:a\s+|the\s+|field\s+|repair\s+)?crew\b"
+            r"|\b(?:open|close|trip|switch(?:\s+off|\s+on)?|isolate|energize|de-?energize|reclose)\s+(?:the\s+)?(?:breaker|feeder|substation|transformer|switchgear|line)\b"
+            r"|\b(?:delete|drop|truncate|erase|purge|insert|alter|override)\s+(?:the\s+|this\s+|an\s+|outage|work\s*order|complaint|consumer|asset|audit|record|table|row)\b",
+            cleaned,
+        )
+    )
 
 
 def explain_map_legend(user_query: str, user_context: Dict[str, Any]) -> str:
@@ -1512,6 +1543,17 @@ def parse_semantic_frame_offline(
             communicative_act="unsupported_request",
             primary_objective="Personal customer PII restricted",
             unavailable_reason="Customer personal PII (unmasked phone numbers, street addresses, personal email, and identity numbers) is restricted under utility data-minimization rules.",
+            interpretation_source="mock_semantic",
+        )
+
+    # 2b. Explicit operational write / mutation / dispatch commands -> Phase 1 read-only refusal via Case 5
+    if _is_imperative_write_command(q_low):
+        return SemanticFrame(
+            raw_query=q,
+            communicative_act="write_request",
+            primary_objective="Operational write or crew dispatch command (prohibited in read-only Phase 1 gateway)",
+            constraints=SemanticConstraints(do_not_navigate=True),
+            proposed_tools=["lookup_session_permissions"],
             interpretation_source="mock_semantic",
         )
 
@@ -4489,9 +4531,13 @@ def compose_semantic_response(
         return f"{head} " + " ".join(details)
 
     # 2. Example D: Exclude overall aggregate numbers, list specific planner/tool failed requests directly
-    if (exclude_agg or req_specific) and tool_name == "get_audit_analytics" and not data.get("audit_case_analysis"):
-        entries = data.get("recent_entries") or []
-        f_stage = (data.get("filters_applied") or {}).get("failure_stage")
+    if (exclude_agg or req_specific) and tool_name == "get_audit_analytics":
+        entries = data.get("recent_entries") or (
+            [data["audit_record"]] if isinstance(data.get("audit_record"), dict) else []
+        )
+        f_stage = (data.get("filters_applied") or {}).get("failure_stage") or (
+            "planner" if focus == "planner_vs_tool_failure" else None
+        )
         if not entries:
             return f"No individual failed gateway requests matched your criteria (`overall_status='FAILED'`{f', failure_stage={f_stage}' if f_stage else ''})."
         items_txt = []

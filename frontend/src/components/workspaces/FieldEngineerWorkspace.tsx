@@ -944,7 +944,15 @@ export const FieldEngineerWorkspace: React.FC<FieldEngineerWorkspaceProps> = ({
                     className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2 text-xs flex items-center justify-between gap-2"
                   >
                     <span>
-                      GIS Outage Filter Applied: <strong className="font-mono">{gisStatusFilter}</strong> Only — {shownPts} matching asset(s) shown ({excludedPts} restored/healthy excluded)
+                      GIS Outage Filter Applied: <strong className="font-mono">{gisStatusFilter}</strong> Only — {shownPts} matching asset(s) shown
+                      {gisStatusFilter === 'RESTORED'
+                        ? shownPts === 0
+                          ? ` — no restored outages recorded in ${selectedArea} (${excludedPts} non-matching excluded)`
+                          : ` (${excludedPts} non-matching excluded)`
+                        : shownPts === 0
+                        ? ` — no ${gisStatusFilter.toLowerCase()} outages recorded in ${selectedArea} (${excludedPts} restored/healthy excluded)`
+                        : ` (${excludedPts} restored/healthy excluded)`}
+                      {' '}· <span className="text-[11px] text-amber-800">Distinct assets with &ge;1 {gisStatusFilter.toLowerCase()} outage (non-additive across multi-incident assets).</span>
                     </span>
                     {onChangeGisStatusFilter && (
                       <button
@@ -976,6 +984,7 @@ export const FieldEngineerWorkspace: React.FC<FieldEngineerWorkspaceProps> = ({
                   zoom={mapZoom}
                   highlightedAssetIds={highlightedAssetIds}
                   highlightStatusMap={highlightStatusMap}
+                  gisStatusFilter={gisStatusFilter}
                 />
               </div>
             </SectionCard>

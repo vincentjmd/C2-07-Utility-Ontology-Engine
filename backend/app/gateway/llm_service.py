@@ -1320,7 +1320,7 @@ class OllamaLLMService(BaseLLMService):
             return cls._cs_gis_kva_refusal_response()
 
         # 2. Live SCADA telemetry / crew GPS unavailable disclosure
-        if any(k in q_low for k in ("amperes", "amps", "amperage", "live load", "current load", "voltage reading", "scada", "gps", "crew location", "live location", "earth resistance", "smart meter")):
+        if any(k in q_low for k in ("amperes", "amps", "amperage", "live load", "current load", "voltage reading", "real-time voltage", "live real-time voltage", "kw load", "mw load", "scada", "gps", "crew location", "live location", "earth resistance", "smart meter")):
             return ProposedToolCall(
                 tool_name=None,
                 arguments={},

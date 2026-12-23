@@ -135,6 +135,7 @@ class GisRepository:
         max_capacity_kva: Optional[float] = None,
         min_inclusive: bool = True,
         max_inclusive: bool = True,
+        outage_status: Optional[Literal["ALL", "ACTIVE", "RESTORED"]] = None,
     ) -> GeoJSONFeatureCollection:
         """Search electrical assets within a named area, applying post-resolution division filtering.
         
@@ -193,9 +194,10 @@ class GisRepository:
             )
 
         matching_area_ids = [b["area_id"] for b in boundaries if b.get("area_id") and b["area_id"] != "AREA-VSP-CIRCLE"]
+        norm_outage_status = outage_status.upper() if outage_status else None
 
-        # 2. Query Substations within bbox if requested
-        if asset_type in ("substation", "all"):
+        # 2. Query Substations within bbox if requested (excluded when outage_status specifically filters ACTIVE/RESTORED transformer outages)
+        if asset_type in ("substation", "all") and norm_outage_status not in ("ACTIVE", "RESTORED"):
             sub_sql = """
                 SELECT
                     s.substation_id,
@@ -253,7 +255,7 @@ class GisRepository:
                     )
                 )
 
-        # 3. Query Distribution Transformers within bbox if requested
+        # 3. Query Distribution Transformers within bbox if requested (including aggregated OMS/WFM outage counts)
         if asset_type in ("transformer", "all"):
             dts_sql = """
                 SELECT
@@ -266,8 +268,27 @@ class GisRepository:
                     t.capacity_kva,
                     t.latitude,
                     t.longitude,
-                    t.source_updated_at
+                    t.source_updated_at,
+                    COALESCE(oa.active_outage_count, 0) AS active_outage_count,
+                    COALESCE(oa.restored_outage_count, 0) AS restored_outage_count,
+                    COALESCE(oa.conflict_count, 0) AS conflict_count,
+                    oa.latest_outage_id
                 FROM network_gis.transformer t
+                LEFT JOIN (
+                    SELECT
+                        o.affected_transformer_id AS transformer_id,
+                        COUNT(DISTINCT o.outage_id) FILTER (WHERE o.status = 'ACTIVE') AS active_outage_count,
+                        COUNT(DISTINCT o.outage_id) FILTER (WHERE o.status = 'RESTORED') AS restored_outage_count,
+                        COUNT(DISTINCT o.outage_id) FILTER (WHERE o.status = 'RESTORED' AND w.status = 'ON_SITE') AS conflict_count,
+                        COALESCE(
+                            MAX(o.outage_id) FILTER (WHERE o.status = 'ACTIVE'),
+                            MAX(o.outage_id) FILTER (WHERE o.status = 'RESTORED')
+                        ) AS latest_outage_id
+                    FROM oms.outage o
+                    LEFT JOIN wfm.work_order w ON w.outage_id = o.outage_id
+                    WHERE o.affected_transformer_id IS NOT NULL
+                    GROUP BY o.affected_transformer_id
+                ) oa ON oa.transformer_id = t.transformer_id
                 WHERE t.latitude BETWEEN :min_lat AND :max_lat
                   AND t.longitude BETWEEN :min_lon AND :max_lon
                   AND (:division_scope = 'ALL' OR t.division_id = :division_scope)
@@ -283,6 +304,10 @@ class GisRepository:
             if matching_area_ids:
                 dts_sql += " AND t.area_id = ANY(:matching_area_ids)"
                 dts_params["matching_area_ids"] = matching_area_ids
+            if norm_outage_status == "ACTIVE":
+                dts_sql += " AND COALESCE(oa.active_outage_count, 0) > 0"
+            elif norm_outage_status == "RESTORED":
+                dts_sql += " AND COALESCE(oa.restored_outage_count, 0) > 0"
             if status_filter:
                 if status_filter.upper() in ("ACTIVE", "IN_SERVICE"):
                     dts_sql += " AND t.status = 'IN_SERVICE'"
@@ -308,6 +333,14 @@ class GisRepository:
             for t in dts_res.mappings().all():
                 lon = float(t["longitude"])
                 lat = float(t["latitude"])
+                act_cnt = int(t["active_outage_count"] or 0)
+                res_cnt = int(t["restored_outage_count"] or 0)
+                conf_cnt = int(t["conflict_count"] or 0)
+                out_st = (
+                    "CONFLICT"
+                    if conf_cnt > 0
+                    else ("ACTIVE" if act_cnt > 0 else ("RESTORED" if res_cnt > 0 else "NONE"))
+                )
                 features.append(
                     GeoJSONFeature(
                         id=t["transformer_id"],
@@ -321,6 +354,11 @@ class GisRepository:
                             status=t["status"],
                             capacity_kva=float(t["capacity_kva"]),
                             source_updated_at=t["source_updated_at"].isoformat() if hasattr(t["source_updated_at"], "isoformat") else str(t["source_updated_at"]),
+                            active_outage_count=act_cnt,
+                            restored_outage_count=res_cnt,
+                            conflict_count=conf_cnt,
+                            outage_status=out_st,
+                            latest_outage_id=t["latest_outage_id"],
                         ).model_dump(),
                     )
                 )

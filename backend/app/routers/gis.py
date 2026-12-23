@@ -249,6 +249,10 @@ async def get_assets_by_area(
     request: Request,
     response: Response,
     asset_type: Literal["substation", "transformer", "all"] = Query("all", description="Asset filter"),
+    outage_status: Optional[Literal["ALL", "ACTIVE", "RESTORED"]] = Query(
+        None,
+        description="Optional OMS outage status filter (ALL, ACTIVE, RESTORED)",
+    ),
     limit: int = Query(500, ge=1, le=2000, description="Max assets to return"),
     user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
@@ -272,6 +276,8 @@ async def get_assets_by_area(
         "asset_type": asset_type,
         "limit": limit,
     }
+    if outage_status:
+        sanitized_params["outage_status"] = outage_status
     raw_query = f"{request.method} {request.url.path}"
 
     audit = GisAuditLogger(
@@ -308,6 +314,7 @@ async def get_assets_by_area(
             division_scope=division_scope,
             asset_type=asset_type,
             limit=limit,
+            outage_status=outage_status,
         )
         source_ids = [f.id for f in res.features]
         await audit.log_success(records_returned_count=len(res.features), source_record_ids=source_ids)
