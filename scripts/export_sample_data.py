@@ -27,7 +27,7 @@ REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, REPO_ROOT)
 
 from sqlalchemy import text
-from backend.app.database import sync_admin_engine
+from backend.app.database import require_admin_database_url, sync_admin_engine
 
 OUTPUT_BASE_DIR = os.path.join(REPO_ROOT, "data", "sample_exports")
 
@@ -215,6 +215,9 @@ def export_sample_dataset_package() -> int:
 
     now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     manifest_rows = []
+
+    if sync_admin_engine is None:
+        require_admin_database_url("export_sample_dataset_package")
 
     try:
         with sync_admin_engine.connect() as conn:

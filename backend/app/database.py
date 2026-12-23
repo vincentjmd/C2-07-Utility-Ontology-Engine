@@ -1,4 +1,5 @@
-from typing import AsyncGenerator
+import os
+from typing import AsyncGenerator, Optional
 from sqlalchemy import create_engine
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import sessionmaker, Session
@@ -26,22 +27,48 @@ async def get_async_session() -> AsyncGenerator[AsyncSession, None]:
         yield session
 
 
-# Sync administrative engine (utility_admin_role for migrations, fixtures, tests)
-sync_admin_engine = create_engine(
-    settings.ADMIN_DATABASE_URL,
-    pool_size=5,
-    max_overflow=10,
-    pool_pre_ping=True,
-    echo=False,
-)
+def require_admin_database_url(operation: str = "administrative database operation") -> str:
+    """Return configured ADMIN_DATABASE_URL or fail closed if absent."""
+    env_url = os.getenv("ADMIN_DATABASE_URL")
+    raw = env_url if env_url is not None else settings.ADMIN_DATABASE_URL
+    url = (raw or "").strip()
+    if not url:
+        raise RuntimeError(
+            f"ADMIN_DATABASE_URL is required for {operation}. "
+            "Runtime startup operates strictly under least-privilege DATABASE_URL and omits admin credentials."
+        )
+    return url
 
-sync_admin_session_factory = sessionmaker(
-    bind=sync_admin_engine,
-    class_=Session,
-    expire_on_commit=False,
+
+def create_admin_engine_and_factory(admin_url: Optional[str]):
+    """Construct sync admin engine and sessionmaker when an admin URL is configured."""
+    cleaned = (admin_url or "").strip()
+    if not cleaned:
+        return None, None
+    engine = create_engine(
+        cleaned,
+        pool_size=5,
+        max_overflow=10,
+        pool_pre_ping=True,
+        echo=False,
+    )
+    factory = sessionmaker(
+        bind=engine,
+        class_=Session,
+        expire_on_commit=False,
+    )
+    return engine, factory
+
+
+# Sync administrative engine (utility_admin_role for migrations, fixtures, tests).
+# Left as None during production runtime startup when ADMIN_DATABASE_URL is intentionally omitted.
+sync_admin_engine, sync_admin_session_factory = create_admin_engine_and_factory(
+    settings.ADMIN_DATABASE_URL
 )
 
 
 def get_sync_admin_session() -> Session:
-    """Returns a sync session bound to the admin owner role."""
+    """Returns a sync session bound to the admin owner role, failing closed if unconfigured."""
+    if sync_admin_session_factory is None:
+        require_admin_database_url("get_sync_admin_session")
     return sync_admin_session_factory()
